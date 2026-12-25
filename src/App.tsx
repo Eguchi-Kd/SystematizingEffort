@@ -26,7 +26,7 @@ export default function App() {
   const needsOnboarding = settings !== undefined && !settings?.onboarded;
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <div className="mx-auto min-h-screen max-w-lg pb-16">
         <Routes>
           {needsOnboarding ? (
