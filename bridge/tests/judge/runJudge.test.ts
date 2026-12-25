@@ -16,16 +16,21 @@ function voteBody(step: Exclude<Step, Error>) {
   return { message: { role: "assistant", content }, done: true, done_reason: "stop" };
 }
 
-/** 判定の応答を順に返し、一言のリクエストには reflection を返す偽の client */
-function fakeClient(steps: Step[], reflection: unknown | Error = '{"reflection":"一言。"}') {
+/**
+ * 判定の応答を順に返し、一言のリクエストには reflection を返す偽の client。
+ * reflection に配列を渡すと、呼ばれるたびに順に返す(最後の要素を使い続ける)
+ */
+function fakeClient(steps: Step[], reflection: unknown | Error | (unknown | Error)[] = '{"reflection":"一言。"}') {
   const judgeCalls: ChatRequest[] = [];
   const reflectionCalls: ChatRequest[] = [];
   const client: OllamaClient = {
     async chat(request) {
       if ("reflection" in (request.format.properties as Record<string, unknown>)) {
         reflectionCalls.push(request);
-        if (reflection instanceof Error) throw reflection;
-        return { message: { content: reflection }, done: true, done_reason: "stop" };
+        const list = Array.isArray(reflection) ? reflection : [reflection];
+        const r = list[Math.min(reflectionCalls.length, list.length) - 1];
+        if (r instanceof Error) throw r;
+        return { message: { content: r }, done: true, done_reason: "stop" };
       }
       judgeCalls.push(request);
       const step = steps[judgeCalls.length - 1];
@@ -127,8 +132,48 @@ describe("runJudge (5.4, 7.3)", () => {
 
   // ---- 追加 ----
 
-  it("一言が空でも判定は成功し、送り直さない(4.4 は1回だけ)", async () => {
-    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], '{"reflection":""}');
+  // ---- 一言の文字数の確認と送り直し(利用者の判断。4.4 と異なる) ----
+
+  const refl = (text: string) => JSON.stringify({ reflection: text });
+
+  it("一言は60文字ちょうどなら1回で採用する", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], refl("あ".repeat(60)));
+    const out = await runJudge(textInput(), f.client, opts);
+    expect(out.reflection).toBe("あ".repeat(60));
+    expect(f.reflectionCalls).toHaveLength(1);
+  });
+
+  it("一言が61文字なら送り直し、60文字以内が取れた時点でやめる", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], [refl("あ".repeat(61)), refl("短い一言。"), refl("呼ばれない")]);
+    const out = await runJudge(textInput(), f.client, opts);
+    expect(out.reflection).toBe("短い一言。");
+    expect(f.reflectionCalls).toHaveLength(2);
+  });
+
+  it("一言が空なら送り直す", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], ['{"reflection":""}', "読めない", refl("一言。")]);
+    const out = await runJudge(textInput(), f.client, opts);
+    expect(out.reflection).toBe("一言。");
+    expect(f.reflectionCalls).toHaveLength(3);
+  });
+
+  it("3回とも空か長すぎれば、空のまま判定は成功(4回目は送らない)", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], ['{"reflection":""}', refl("い".repeat(61)), refl("う".repeat(80)), refl("呼ばれない")]);
+    const out = await runJudge(textInput(), f.client, opts);
+    expect(out.verdict).toBe("clear");
+    expect(out.reflection).toBe("");
+    expect(f.reflectionCalls).toHaveLength(3);
+  });
+
+  it("文字数は前後の空白を除き、絵文字も1文字と数える", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], refl("  " + "😀".repeat(60) + " "));
+    const out = await runJudge(textInput(), f.client, opts);
+    expect(out.reflection).toBe("😀".repeat(60));
+    expect(f.reflectionCalls).toHaveLength(1);
+  });
+
+  it("一言の通信が失敗したら送り直さない", async () => {
+    const f = fakeClient([{ verdict: "clear" }, { verdict: "clear" }], [new JudgeError("timeout", "x"), refl("呼ばれない")]);
     const out = await runJudge(textInput(), f.client, opts);
     expect(out.reflection).toBe("");
     expect(f.reflectionCalls).toHaveLength(1);

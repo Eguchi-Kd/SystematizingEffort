@@ -114,7 +114,9 @@ describe("buildReflectionRequest (4.4)", () => {
     });
     expect(req.options).not.toHaveProperty("seed");
     expect(req.messages.every((m) => !("images" in m))).toBe(true);
-    expect(req.messages[0]?.content).toContain("日本語1文、60文字以内");
+    // 文字数を指定すると思考モードで数え続けるので、プロンプトでは「短い1文」とし、文字数は runJudge で確かめる
+    expect(req.messages[0]?.content).toContain("日本語の短い1文で");
+    expect(req.messages[0]?.content).not.toMatch(/\d+文字/);
     const user = req.messages[1]?.content ?? "";
     for (const part of [SELF, "床に物が落ちていない", "clear", "床に物がない"]) {
       expect(user).toContain(part);

@@ -5,6 +5,7 @@ import { parseReflection, parseVote } from "./parseVote.js";
 import { buildJudgeRequest, buildReflectionRequest } from "./prompt.js";
 import { tally } from "./tally.js";
 import {
+  countChars,
   type FinalVerdict,
   JudgeError,
   type JudgeOutput,
@@ -15,6 +16,11 @@ import {
 } from "./types.js";
 
 export const UNDECIDED_REASON = "判定が分かれたか、証拠から確認できませんでした";
+
+/** 自分像への一言の上限の文字数(4.4)。前後の空白を除き、コードポイント単位で数える */
+export const REFLECTION_MAX_CHARS = 60;
+/** 一言が空・読めない・長すぎる時に送る最大の回数(最初の1回を含む。利用者の判断で 4.4 の「1回だけ」から変えた) */
+export const REFLECTION_MAX_ATTEMPTS = 3;
 
 export interface RunJudgeOptions {
   model: string;
@@ -29,12 +35,20 @@ async function fetchReflection(
   model: string,
   args: Parameters<typeof buildReflectionRequest>[0],
 ): Promise<string> {
-  // 失敗しても判定は成功とする(4.4)。1回だけ呼び、どんな失敗でも空文字にする
-  try {
-    return parseReflection(await client.chat(buildReflectionRequest(args, model)));
-  } catch {
-    return "";
+  // 失敗しても判定は成功とする(4.4)。
+  // 空・読めない・60文字を超える時だけ、最大 REFLECTION_MAX_ATTEMPTS 回まで送る。
+  // 通信の失敗・HTTP エラー・時間切れなどの例外では送り直さない(時間切れは1回で120秒かかるため)
+  const request = buildReflectionRequest(args, model);
+  for (let attempt = 1; attempt <= REFLECTION_MAX_ATTEMPTS; attempt++) {
+    let reflection: string;
+    try {
+      reflection = parseReflection(await client.chat(request));
+    } catch {
+      return "";
+    }
+    if (reflection !== "" && countChars(reflection) <= REFLECTION_MAX_CHARS) return reflection;
   }
+  return "";
 }
 
 /**
