@@ -4,8 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig({
-  base: "/SystematizingEffort/",
+export default defineConfig(({ mode }) => ({
+  // テストでは / を使う。本番と開発は GitHub Pages と同じパスで配信する
+  base: mode === "test" ? "/" : "/SystematizingEffort/",
   plugins: [
     react(),
     tailwindcss(),
@@ -42,4 +43,4 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./src/test-setup.ts",
   },
-});
+}));
