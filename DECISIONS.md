@@ -85,3 +85,5 @@
 - 変更後の実際の Ollama（3票設定、条件「床に物が落ちていない」）：写真（test.jpg、散らかった部屋）は not_clear が2票（5.3秒、5.8秒）で決まり、一言あり、全体 55.4秒。文章は clear が2票（5.8秒、23.5秒）で決まり、一言あり、全体 72.6秒。どちらも全体の半分以上は一言にかかっている
 - M2 への注意：最悪の時間は「5票＋一言3回」×120秒＝16分。6.3 の「1件は最長で約12分」から変わる
 - vitest の版上げを試そうとしたが、この PC の npm 10.9.0 で `npm install vitest@4.1.12` が「Cannot read properties of null (reading 'edgesOut')」で失敗し、試せなかった（リポジトリの外のコピーで試した）
+- vitest（利用者の判断で bridge だけ上げる）：bridge を vitest 4.1.12 にした。npm audit の指摘は0件。4.1.12 は tinypool を使わず、@vitest/mocker も修正済みの版。ルートは公開サイトのビルドに関わるので vitest 3 のまま（別の作業で扱う）
+- npm 10.9.0 は、vitest 4 の任意の peer 依存（vite の devtools 系 → vitest@* → @vitest/browser-playwright@5）をたどる途中で「reading 'edgesOut'」の TypeError で落ちる。lock を作り直しても、vite を明記しても同じだった。bridge/.npmrc に legacy-peer-deps=true を置いて peer 依存を自動で入れないようにし、必要な peer の vite（^7）は devDependencies に明記した。PC の npm は更新していない
