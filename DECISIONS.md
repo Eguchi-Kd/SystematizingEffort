@@ -126,3 +126,5 @@
 - 入っている Tailscale は 1.106.6。`tailscale serve --bg 8787` は「Serve is not enabled on your tailnet」で止まり、管理画面での有効化が要る。これは利用者が行う
 - bridge/config.local.json に PC の Tailscale のホスト名を書いた（Git の対象外）
 - metrics のテストは実装と同時に書き、先に失敗するのを確かめていない
+- 2026-12-26 スマホからの確認は iPad（Tailscale 経由、HTTPS）で行い、2件の判定（clear と not_clear、各37秒程度）が通った。判定の後、bridge に写真は残らず、仕事の記録に提出の中身（input）はなかった。仕様の想定は Android だが、iPad で代えた
+- Tailscale Serve は、正式なホスト名（〇〇.ts.net）以外の名前や IP で開くと TLS の internal error を返し、ブラウザでは ERR_SSL_PROTOCOL_ERROR になる。README に注意を書いた
