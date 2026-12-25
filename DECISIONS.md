@@ -46,3 +46,17 @@
 - restoreRedirect は storage と history を引数で受け取る純粋な形にし、テスト5件を足した（全体で 70件）。新しい機能ではなく、14.2-3 の修正を確かめるためのテスト
 - 確認には GitHub Pages を真似たサーバー（存在しないパスに 404.html を返す）とヘッドレス Edge を使った。`vite preview` は存在しないパスに index.html を返すので、404.html の経路を確かめられないため
 - 14.3：利用者の判断で案A。`?seed=demo` を import.meta.env.DEV の時だけ動かす（元の SPEC.md M4 の「開発時のみ有効」にそろえる）。本番ビルドに seedDemo のチャンクと `seed=demo` の文字列が残らないことを確認
+
+## AI審判 M1 judge（2026-12-25）
+- ビルドは VS Build Tools 2026 の開発用環境（vcvars64.bat）で、同梱の CMake と Ninja と vcpkg を使う。CMakePresets は debug と release の2つで、ジェネレーターは Ninja。VS のバージョンに依存させないため
+- 同梱の vcpkg は builtin-baseline を使えないので、vcpkg.json の中に vcpkg-configuration（microsoft/vcpkg のコミット 93b43be）を書いた。入った版は curl 8.24.0、nlohmann-json 3.12.0、Catch2 3 系
+- triplet は既定の x64-windows（動的リンク）。judge.exe の横に libcurl と zlib の DLL が置かれる。M2 で bridge から起動する時は、DLL ごと置いたフォルダの judge.exe を使う
+- テスト実行ファイルにだけ UTF-8 のマニフェスト（activeCodePage）を付けた。ctest が日本語のテスト名を cp932 の引数で渡し、名前で選べずに全テストが走っていたため
+- parse_input と、出力・エラーの JSON 変換は types.cpp に置いた（5.2 のヘッダー一覧に入力用の場所がないため）。main は変換関数を1回呼ぶだけ
+- 入力の上限で仕様にないもの：image_path 1000文字、base_url 200文字、model 100文字、timeout_seconds 1〜3600。temperature が 0 で votes が 1 以外なら invalid_input（Web 側で1に固定する前提。黙って直さない）
+- 4.4 の user メッセージは仕様にないので「なりたい自分 / クリア条件 / 判定結果 / 観察された事実」の4行にした。一言のリクエストには seed を付けず、制限時間は判定と同じ timeout_seconds
+- libcurl の時間切れのうち、接続前（CONNECT_TIME が0）は ollama_unreachable、接続後は timeout。その他の通信エラーも ollama_unreachable。CURLOPT_NOPROXY "*" と、http/https だけを許す設定を足した（ローカルの Ollama に直接つなぐため）
+- 証拠から evidence タグを取り除く処理は、消した結果新しいタグができる場合（`<evid<evidence>ence>`）に備えて、なくなるまで繰り返す
+- 練習版で使う NotImplemented 例外は types.hpp に先に置いた。テストを先に失敗させる時の仮の実装にも使った
+- 実際の Ollama（release の judge.exe、3票設定）：写真（test.jpg）は not_clear が2票で決まり、全体 92.8秒。一言は空。文章は clear が2票で決まり、全体 79.4秒。どちらも1票は 6.5〜15秒で、残りの約60〜70秒は 4.4 の一言にかかった
+- 4.4 の一言の問題（利用者の判断待ち）：「60文字以内」の指示により、思考モードのモデルが1文字ずつ数え続ける。3回中2回が num_predict 4096 に達して空（約71秒）。指示を「短い1文で」にした試しでは3回とも成功したが、13〜60秒かかった。コードは仕様どおりのまま

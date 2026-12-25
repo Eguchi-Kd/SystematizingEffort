@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# AI審判(JUDGE_SPEC 2章): 写真・判定の記録・個人設定・ビルド結果を公開リポジトリに入れない
+bridge/data/
+bridge/config.local.json
+eval/dataset/
+eval/results/
+judge/build/
+judge/out/
+vcpkg_installed/

@@ -1,0 +1,16 @@
+{
+  "name": "judge",
+  "version-string": "0.1.0",
+  "dependencies": [
+    "curl",
+    "nlohmann-json",
+    "catch2"
+  ],
+  "vcpkg-configuration": {
+    "default-registry": {
+      "kind": "git",
+      "repository": "https://github.com/microsoft/vcpkg",
+      "baseline": "93b43bed9b476f9a4d0b49137cb3f419073f2dfe"
+    }
+  }
+}
