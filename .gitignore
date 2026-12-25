@@ -31,3 +31,6 @@ eval/results/
 judge/build/
 judge/out/
 vcpkg_installed/
+
+# 手元の確認用の写真(公開リポジトリに入れない)
+/test.jpg
