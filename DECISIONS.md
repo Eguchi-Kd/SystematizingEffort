@@ -87,3 +87,17 @@
 - vitest の版上げを試そうとしたが、この PC の npm 10.9.0 で `npm install vitest@4.1.12` が「Cannot read properties of null (reading 'edgesOut')」で失敗し、試せなかった（リポジトリの外のコピーで試した）
 - vitest（利用者の判断で bridge だけ上げる）：bridge を vitest 4.1.12 にした。npm audit の指摘は0件。4.1.12 は tinypool を使わず、@vitest/mocker も修正済みの版。ルートは公開サイトのビルドに関わるので vitest 3 のまま（別の作業で扱う）
 - npm 10.9.0 は、vitest 4 の任意の peer 依存（vite の devtools 系 → vitest@* → @vitest/browser-playwright@5）をたどる途中で「reading 'edgesOut'」の TypeError で落ちる。lock を作り直しても、vite を明記しても同じだった。bridge/.npmrc に legacy-peer-deps=true を置いて peer 依存を自動で入れないようにし、必要な peer の vite（^7）は devDependencies に明記した。PC の npm は更新していない
+
+## AI審判 M2 bridge（2026-12-26）
+- 依存：fastify 5.12、@fastify/multipart 9.4、@fastify/static 11.0。static は 8 系に high の脆弱性（パストラバーサルなど）があったので 11 系にした。npm audit は0件
+- 設定は bridge/config.local.json（コミットしない）。なければ初期値：ポート 8787、Ollama http://127.0.0.1:11434、モデル qwen3.5:9b、data は bridge/data、画面は ../dist。知らない項目や型の違う値があれば起動しない
+- Ollama の接続先は、ホスト名が 127.0.0.1 か localhost のときだけ受け付ける（::1 や 0.0.0.0 も拒否）。ユーザー名・パス付き、パス付きの URL も拒否
+- Host と Origin はホスト名だけを比べる（ポートは見ない）。Origin がない要求は通す（同じ接続元の GET では付かないことがあるため）。Origin が "null" や URL でなければ 403
+- 同じ id の再送は 200 で {id, status} を返す（新しい受付の 202 と分ける）。同時に届いた同じ id は、メモリ上の印で1回だけ登録する
+- エラーの応答は {error: code}。invalid_id（UUID でない）、invalid_input、image_unreadable（10MB 超は 413）、forbidden_host / forbidden_origin（403）、not_found（404）、internal（500）
+- 仕事の状態ファイルには、判定の入力（自分像・一行説明・条件）を判定が終わるまでだけ置き、終わったら消す。結果（observation、reflection を含む）は30日残る。モデルの出力は証拠の文や自分像の言葉を言い換えることがある（実際の e2e で確認）
+- 2回目の中断は errorCode "interrupted"（JudgeError の code 以外の、server 独自の code）
+- 実際の e2e（bridge を起動し、文章2件と写真1件を同時に送る）：同時に running になったのは最大1件。3件とも done で、全体 310秒。終了後に写真は0件
+- Windows で、書いた直後のファイルの削除・名前の変更が EPERM/EBUSY で失敗することに備え、少し待って最大5回試す。recover のテストが約60回に2回失敗した（原因は未確定。仕事の開始時の保存の失敗で写真が消えた可能性）。テストは判定に入るまで待ち、キューのエラーログも一緒に確かめる形にした。ログには例外の種類と EPERM などの code だけを書く
+- 開発中のために、ルートの vite.config.ts に server.proxy（/api → http://127.0.0.1:8787）を足した
+- テストは先に書けておらず、実装の後に書いた（JUDGE_SPEC 0章の5と異なる）
