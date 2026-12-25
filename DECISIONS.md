@@ -45,3 +45,4 @@
 - 14.2-3 の前提「redirect を誰も読んでいない」は不正確だった。index.html のインラインスクリプトが redirect を読み、base を付けずに `/habits` へ replaceState していた（basename を入れると画面が空になる）。このスクリプトを消し、`src/restoreRedirect.ts` を main.tsx の描画前に呼ぶ形にまとめた。読み取りが2か所にあると、先に動く index.html 側が値を消してしまうため
 - restoreRedirect は storage と history を引数で受け取る純粋な形にし、テスト5件を足した（全体で 70件）。新しい機能ではなく、14.2-3 の修正を確かめるためのテスト
 - 確認には GitHub Pages を真似たサーバー（存在しないパスに 404.html を返す）とヘッドレス Edge を使った。`vite preview` は存在しないパスに index.html を返すので、404.html の経路を確かめられないため
+- 14.3：利用者の判断で案A。`?seed=demo` を import.meta.env.DEV の時だけ動かす（元の SPEC.md M4 の「開発時のみ有効」にそろえる）。本番ビルドに seedDemo のチャンクと `seed=demo` の文字列が残らないことを確認
