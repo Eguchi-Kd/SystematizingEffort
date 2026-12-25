@@ -17,6 +17,9 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
+// 一言が空だった時に、最初の1回を含めて何回まで送るか
+constexpr int kReflectionAttempts = 3;
+
 const std::string kUndecidedReason = "判定が分かれたか、証拠から確認できませんでした";
 
 long long ms_since(Clock::time_point start) {
@@ -97,13 +100,19 @@ JudgeOutput run_judge(const JudgeInput& in, IHttpClient& http) {
 
 std::string request_reflection(const JudgeInput& in, TallyResult verdict,
                                const std::string& observation, IHttpClient& http) {
+  const nlohmann::json request = build_reflection_request(in, verdict, observation);
   try {
-    return parse_reflection(post_chat(in, build_reflection_request(in, verdict, observation), http));
+    // 答えが空の時だけ送り直す。通信の失敗や時間切れでは送り直さない
+    for (int attempt = 1; attempt <= kReflectionAttempts; ++attempt) {
+      std::string reflection = parse_reflection(post_chat(in, request, http));
+      if (!reflection.empty()) return reflection;
+      std::cerr << "judge: reflection empty (attempt " << attempt << ")\n";
+    }
   } catch (const std::exception& error) {
     // 一言が取れなくても、判定は成功として扱う
     std::cerr << "judge: reflection failed: " << error.what() << '\n';
-    return "";
   }
+  return "";
 }
 
 }  // namespace judge

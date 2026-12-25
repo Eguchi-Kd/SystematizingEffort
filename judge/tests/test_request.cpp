@@ -85,4 +85,8 @@ TEST_CASE("build_reflection_request: 4.4 の形", "[request]") {
   for (auto& message : req["messages"]) {
     CHECK_FALSE(message.contains("images"));
   }
+  // 文字数を指定すると、思考モードで1文字ずつ数え続けるので「短い1文」にする
+  std::string system = req["messages"][0]["content"];
+  CHECK(system.find("日本語の短い1文で書いてください") != std::string::npos);
+  CHECK(system.find("60文字") == std::string::npos);
 }

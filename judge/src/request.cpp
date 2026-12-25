@@ -22,9 +22,9 @@ const std::string kJudgeSystemPrompt = R"PROMPT(あなたは習慣の達成を�
 出力形式:
 {"observation":"見えた事実","verdict":"clear または not_clear または unsure","reason":"判定の理由"})PROMPT";
 
-// 4.4 の system プロンプト
+// 4.4 の system プロンプト。文字数を指定すると思考モードで数え続けるので「短い1文」にしている
 const std::string kReflectionSystemPrompt = R"PROMPT(利用者が目指す自分像と、今日の行動の判定結果を受け取ります。
-今日の行動が、その自分像とどうつながるかを日本語1文、60文字以内で書いてください。
+今日の行動が、その自分像とどうつながるかを、日本語の短い1文で書いてください。
 
 - 観察された事実に触れる。書かれていない事実を足さない。
 - clear なら、近づいた点を具体的に書く。

@@ -74,13 +74,36 @@ TEST_CASE("run_judge: 自分像への一言が失敗しても判定は成功", "
   CHECK(out.reflection.empty());
 }
 
-TEST_CASE("run_judge: 一言の応答が読めなくても判定は成功", "[run_judge]") {
+TEST_CASE("run_judge: 一言が3回とも空なら、空のまま判定は成功", "[run_judge]") {
   FakeHttp http;
   http.then_ok(vote_body("clear"));
   http.then_ok(reflection_body(""));
+  http.then_ok(ollama_body("", "数えている途中", "length"));
+  http.then_ok(ollama_body("近づきました"));
   auto out = run_judge(text_input(1), http);
   CHECK(out.verdict == TallyResult::Clear);
   CHECK(out.reflection.empty());
+  CHECK(http.calls == 4);  // 判定1回 + 一言3回。4回目は送らない
+}
+
+TEST_CASE("run_judge: 一言が空なら送り直し、取れた時点でやめる", "[run_judge]") {
+  FakeHttp http;
+  http.then_ok(vote_body("clear"));
+  http.then_ok(reflection_body(""));
+  http.then_ok(reflection_body("一歩近づきました。"));
+  auto out = run_judge(text_input(1), http);
+  CHECK(out.reflection == "一歩近づきました。");
+  CHECK(http.calls == 3);
+}
+
+TEST_CASE("run_judge: 一言の通信が失敗したら送り直さない", "[run_judge]") {
+  FakeHttp http;
+  http.then_ok(vote_body("clear"));
+  http.then_status(500, R"({"error":"boom"})");
+  auto out = run_judge(text_input(1), http);
+  CHECK(out.verdict == TallyResult::Clear);
+  CHECK(out.reflection.empty());
+  CHECK(http.calls == 2);
 }
 
 TEST_CASE("run_judge: 全票 Invalid なら終了コード7", "[run_judge]") {
