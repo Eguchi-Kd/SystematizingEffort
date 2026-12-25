@@ -1,4 +1,4 @@
-// 習慣の編集画面の AI審判の設定(JUDGE_SPEC 8.1)。初期値はオフ
+// 習慣の作成画面と編集画面の AI審判の設定(JUDGE_SPEC 8.1)。初期値はオフ
 import { countChars } from "../../domain/exportSchema";
 import {
   DEFAULT_JUDGE_CONFIG,

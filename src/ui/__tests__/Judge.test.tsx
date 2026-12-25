@@ -10,6 +10,7 @@ import { BridgeContext } from "../../judge/bridgeContext";
 import { judgeConfigForSave, judgeConfigValid, TEMPERATURE_ZERO_NOTE } from "../../judge/config";
 import JudgeResult from "../components/JudgeResult";
 import HabitEditPage from "../pages/HabitEditPage";
+import HabitNewPage from "../pages/HabitNewPage";
 import HomePage from "../pages/HomePage";
 
 const today = () => toLocalDate(new Date());
@@ -234,5 +235,63 @@ describe("設定の確認と保存", () => {
   it("使わない習慣はそのまま(undefined)", () => {
     expect(judgeConfigValid(undefined)).toBe(true);
     expect(judgeConfigForSave(undefined)).toBeUndefined();
+  });
+});
+
+describe("HabitNewPage の AI審判の設定", () => {
+  const renderNew = () =>
+    render(
+      <MemoryRouter initialEntries={["/habits/new"]}>
+        <Routes>
+          <Route path="/habits/new" element={<HabitNewPage />} />
+          <Route path="/" element={<p>home</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  // 手順1〜3を埋めて、4つ目(確認)まで進む
+  const fillToConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
+    renderNew();
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    await user.type(screen.getByPlaceholderText("例: ランニング"), "片付け");
+    await user.type(screen.getByPlaceholderText("例: 分"), "回");
+    const [amount, min] = screen.getAllByRole("spinbutton");
+    await user.type(amount!, "1");
+    await user.type(min!, "1");
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    await user.click(screen.getByRole("button", { name: "月曜日" }));
+    await user.type(screen.getByPlaceholderText("例: 夕食の後"), "夕食の後");
+    await user.type(screen.getByPlaceholderText("例: ジム"), "自宅");
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    expect(screen.getByText("4/4")).toBeInTheDocument();
+  };
+
+  it("手順は4つのまま。確認の手順で、初期値オフのまま始めると judge を持たない", async () => {
+    const user = userEvent.setup();
+    await fillToConfirm(user);
+    const toggle = screen.getByRole("switch", { name: "AIに確認してもらう" });
+    expect(toggle).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "この内容で始める" }));
+    await waitFor(async () => expect(await db.habits.count()).toBe(1));
+    expect((await db.habits.toArray())[0]?.judge).toBeUndefined();
+  });
+
+  it("オンにすると条件と自分像が必要になり、入れて始めると設定が保存される", async () => {
+    const user = userEvent.setup();
+    await fillToConfirm(user);
+    await user.click(screen.getByRole("switch", { name: "AIに確認してもらう" }));
+    expect(screen.getByRole("button", { name: "この内容で始める" })).toBeDisabled();
+    await user.type(screen.getByLabelText("クリア条件"), " 机の上に空き缶がない ");
+    await user.type(screen.getByLabelText("なりたい自分"), "片付いた机で作業できる人");
+    await user.click(screen.getByRole("button", { name: "この内容で始める" }));
+    await waitFor(async () => expect(await db.habits.count()).toBe(1));
+    expect((await db.habits.toArray())[0]?.judge).toEqual({
+      enabled: true,
+      evidence: "photo",
+      criterion: "机の上に空き缶がない",
+      selfImage: "片付いた机で作業できる人",
+      temperature: 0.7,
+      votes: 3,
+    });
   });
 });

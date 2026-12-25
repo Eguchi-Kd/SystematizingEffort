@@ -4,10 +4,12 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { toLocalDate } from "../../domain/dates";
 import { formatIntention } from "../../domain/formatIntention";
 import { smallStartSuggestion } from "../../domain/guards";
-import type { Habit, HabitKind } from "../../domain/types";
+import type { Habit, HabitKind, JudgeConfig } from "../../domain/types";
 import { saveHabit } from "../../db/repo";
 import { db } from "../../db/db";
 import Button from "../components/Button";
+import JudgeSettings from "../components/JudgeSettings";
+import { judgeConfigForSave, judgeConfigValid } from "../../judge/config";
 
 const DAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 
@@ -52,6 +54,8 @@ export default function HabitNewPage() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormData>(initial);
   const [smallStartApplied, setSmallStartApplied] = useState(false);
+  // AI審判の設定。手順を増やさないよう、確認の手順で設定する(初期値はオフ)
+  const [judge, setJudge] = useState<JudgeConfig | undefined>(undefined);
 
   const set = <K extends keyof FormData>(key: K, value: FormData[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -102,6 +106,7 @@ export default function HabitNewPage() {
 
   const buildHabit = (): Habit => {
     const today = toLocalDate(new Date());
+    const judgeToSave = judgeConfigForSave(judge);
     return {
       id: crypto.randomUUID(),
       kind: form.kind,
@@ -121,6 +126,7 @@ export default function HabitNewPage() {
       how: form.how.trim(),
       ...(form.commitmentNote.trim() ? { commitmentNote: form.commitmentNote.trim() } : {}),
       ...(form.funNote.trim() ? { funNote: form.funNote.trim() } : {}),
+      ...(judgeToSave ? { judge: judgeToSave } : {}),
       status: "active",
       startedOn: today,
       createdAt: new Date().toISOString(),
@@ -402,7 +408,13 @@ export default function HabitNewPage() {
           <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
             {formatIntention(buildHabit())}
           </p>
-          <Button size="lg" className="w-full" onClick={handleSave}>
+          <JudgeSettings value={judge} onChange={setJudge} />
+          <Button
+            size="lg"
+            className="w-full"
+            disabled={!judgeConfigValid(judge)}
+            onClick={handleSave}
+          >
             この内容で始める
           </Button>
         </div>
