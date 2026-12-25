@@ -68,3 +68,16 @@
 - 既存テストは仕様書の65件ではなく70件。M0.5 で restoreRedirect のテスト5件を足したため（減ったのではなく増えた）
 - 古い JUDGE_SPEC.md はどのコミットにも入っていなかったので、cpp-judge（5bb4dd7）には残っていない。T0 手順3の「cpp-judge には古い仕様書が残る」は成り立たない
 - PROMPTS.md は利用者の指示でコミットしない（T0 手順3と異なる）。.gitignore にも入れていないので、未追跡のまま残る
+
+## AI審判 M1 judge TypeScript版（2026-12-26）
+- bridge の依存：zod 4.6、開発用に typescript 5.8、vitest 3.2、@types/node 24、eslint 9、typescript-eslint 8（ルートと同じ系列にそろえた）。Fastify などは M2 で入れる
+- npm audit で vitest 3 系の tinypool に critical の指摘が2件ある（開発時だけ使う道具で、ルートも同じ vitest 3 系）。vitest 5 にすると直るが大きな版上げなので、利用者の判断待ち
+- 実行は tsc でビルドした bridge/dist を node で動かす（tsx などは入れない）。module は NodeNext
+- ルートの vitest に include（src/** だけ）を足した。足す前に試すと bridge/tests まで拾い、ブラウザ用の設定で8件失敗した
+- runJudge は受け取った値を自分でも zod で確かめる（server が確かめた後でも、関数単体で安全にするため）。前後の空白を除いた値をプロンプトに使い、文字数はコードポイント単位で数える
+- 温度0で votes が1以外なら invalid_input。Web 側で1に固定する前提で、黙って直さない（C++版と同じ）
+- parseVote は、応答が文字列なら JSON として読み、オブジェクトでなければ ollama_http_error。JSON だが message がない・content が文字列でない時は、その票を invalid にする
+- OllamaClient：リダイレクト（fetch の redirect: 'error' で失敗する）は ollama_http_error、時間切れ（本文の読み込み中も含む）は timeout、その他の fetch の失敗は ollama_unreachable。エラーの文に、写真・一行説明・自分像を入れない
+- 4.4 の user の文は仕様にないので、C++版と同じ「なりたい自分 / クリア条件 / 判定結果 / 観察された事実」の4行にした。一言のリクエストには seed を付けない
+- テストを先に書いて 105件中82件が失敗することを確かめてから実装した。input.test.ts の22件は、入力の確認（types.ts）を型と一緒に先に書いたので、最初から通っていた
+- 実際の Ollama（文章、3票設定）：clear が2票で決まった（14.3秒、23.4秒）。全体 106.2秒で、残り約68秒は 4.4 の一言にかかり、結果は空だった。一言だけを別に1回送ると 26.2秒で取れた（eval_count 1562）が、思考の中で文字数を数えていた。M1（C++版）で記録した「60文字以内」の問題が、仕様どおりのプロンプトでは今も起きる。利用者の判断待ち

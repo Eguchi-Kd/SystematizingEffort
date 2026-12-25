@@ -42,5 +42,7 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: "./src/test-setup.ts",
+    // bridge は別の package.json と設定でテストする。ブラウザ用の設定で動かさないため
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
 }));
