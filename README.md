@@ -77,6 +77,8 @@ GitHub Pages で使っていた記録は、bridge から開いた画面(`http://
 
    初めての時は「Serve is not enabled on your tailnet」と、管理画面の URL が出ます。その URL を開いて Serve(と HTTPS 証明書)を有効にし、もう一度実行します。
 5. スマホのブラウザで `https://<PCのホスト名>/SystematizingEffort/` を開く。HTTPS で開けることを確かめる(HTTPS でないと、提出やホーム画面への追加が動きません)
+   - ホスト名は `〇〇.tailXXXX.ts.net` まで全部入れる。短い名前(`〇〇` だけ)や `100.x.x.x` の IP で開くと、証明書が合わずに `ERR_SSL_PROTOCOL_ERROR` になります
+   - `:8787` は付けない(bridge は PC の中だけで待ち受けていて、Serve の 443 番から渡されます)
 
 公開をやめる時は `tailscale serve reset` を実行します。
 
