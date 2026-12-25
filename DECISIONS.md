@@ -116,3 +116,13 @@
 - ブラウザでの確認は、bridge（本物の Ollama）とヘッドレス Edge で行った。ヘッドレスでは、しばらくすると document.visibilityState が hidden になり、アプリの定期確認が仕様どおり止まる。確認では Emulation.setFocusEmulationEnabled で表示中を保った
 - テストを先に書いて失敗を確かめたのは、データの部分（judgement.test.ts の17件）だけ。通信・同期（sync.test.ts）と画面（Judge.test.tsx）のテストは実装の後に書いた
 - README.md を新しく作り、bridge の起動と、GitHub Pages の記録を移す手順（8.6）を書いた。スマホからの接続は M4 で足す
+
+## AI審判 M4 計測の道具とスマホの手順（2026-12-26）
+- 計測の集計（bridge/src/eval/metrics.ts）はテストつきの純粋な関数にし、入口は仕様どおり eval/run.ts に置いた。eval/run.ts はビルドした bridge/dist/eval/main.js を呼ぶ（Node 26 は .ts をそのまま動かせる。新しい依存を足さないため）。bridge の `npm run eval` でビルドしてから動かす
+- 計測では判定の失敗（error）を不正解に数え、誤ってクリアの割合の分母にも入れる。「結果が変わった割合」は2回以上測った写真だけで数える
+- 採用の基準を満たす設定が複数ある時は、正解率の高い方、同じなら中央値の速い方を選ぶ（10章の「差がなければ1票」に合わせる）
+- 結果は eval/results/samples.jsonl に1件ずつ追記し、もう一度動かすと続きから測る（全部で2〜3時間かかり、途中で止まることがあるため）
+- 計測の写真の長い辺が1024pxを超える時は注意を出す（アプリは縮めてから送るので、条件が本番と違う）。計測の側では縮めない（画像処理の依存を足さないため）
+- 入っている Tailscale は 1.106.6。`tailscale serve --bg 8787` は「Serve is not enabled on your tailnet」で止まり、管理画面での有効化が要る。これは利用者が行う
+- bridge/config.local.json に PC の Tailscale のホスト名を書いた（Git の対象外）
+- metrics のテストは実装と同時に書き、先に失敗するのを確かめていない

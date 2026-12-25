@@ -56,3 +56,59 @@ GitHub Pages で使っていた記録は、bridge から開いた画面(`http://
 3. **以後は片方だけを使う。** 両方で記録すると、記録が分かれてしまいます
 
 新しい版で書き出したファイル(AI審判の記録を含む、版2)は、古い版のアプリでは読み込めません。古い版が判定の記録を黙って捨てるのを防ぐためです。
+
+### スマホから使う(Tailscale)
+
+スマホ(Android)のブラウザから、Tailscale 経由で PC の bridge を開きます。自分の Tailscale の端末だけが開けます。
+
+1. PC とスマホの両方に Tailscale を入れ、同じアカウントでログインする
+2. PC の bridge の設定 `bridge/config.local.json` に、PC の Tailscale のホスト名を書く(`tailscale status` で分かる。`〇〇.ts.net` の形)
+
+   ```json
+   { "tailscaleHosts": ["my-pc.example.ts.net"] }
+   ```
+
+3. bridge を起動する(上の「起動のしかた」)
+4. PC で、bridge を自分の tailnet だけに公開する(Tailscale 1.106 で確認)
+
+   ```powershell
+   & "C:\Program Files\Tailscale\tailscale.exe" serve --bg 8787
+   ```
+
+   初めての時は「Serve is not enabled on your tailnet」と、管理画面の URL が出ます。その URL を開いて Serve(と HTTPS 証明書)を有効にし、もう一度実行します。
+5. スマホのブラウザで `https://<PCのホスト名>/SystematizingEffort/` を開く。HTTPS で開けることを確かめる(HTTPS でないと、提出やホーム画面への追加が動きません)
+
+公開をやめる時は `tailscale serve reset` を実行します。
+
+- `tailscale funnel` は使いません(インターネット全体に公開されるため)
+- ルーターのポートは開けません。Ollama を直接公開しません
+- bridge の設定にないホスト名から開くと、403 になります
+
+### 判定精度の計測
+
+自分で正解を付けた写真で、どの設定が一番よく当たるかを測ります(写真は Git に入りません)。
+
+1. クリア条件ごとにフォルダを作り、写真を置く
+
+   ```
+   eval/dataset/
+     room/                   ← 条件の名前(英数字)
+       condition.json        ← {"criterion": "床に物が落ちていない", "selfImage": "部屋をすぐ使える状態に保てる人"}
+       clear/                ← 条件を満たしている写真を10枚(JPEG か PNG)
+       not_clear/            ← 満たしていない写真を10枚
+   ```
+
+   - 実際に提出する時と同じように撮る(同じ場所・普段の明るさ)。角度や明るさは少しずつ変える
+   - 「ほぼできているが少し残っている」のような、迷いそうな写真も入れる
+   - スマホの写真は大きいので、計測の前に長い辺を1024px程度に縮めておく(アプリは縮めてから送るため。大きいままだと計測の時に注意が出ます)
+
+2. Ollama を動かした状態で、bridge フォルダで実行する
+
+   ```powershell
+   npm run eval
+   ```
+
+   「温度0・1票」「温度0.3・3票」「温度0.7・3票」の3つを、同じ写真で3回ずつ測ります(20枚なら180回。2〜3時間かかります)。
+   途中で止めても、もう一度実行すると続きから測ります。最初から測り直す時は `eval/results` を消します。
+
+3. 結果は `eval/results/summary.md` に出ます。誤ってクリアにした割合が10%以下で、正解率が80%以上の設定のうち、一番正解率が高いものを初期値にします
