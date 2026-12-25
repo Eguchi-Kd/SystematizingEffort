@@ -17,7 +17,9 @@ import WeeklyCheckPage from "./ui/pages/WeeklyCheckPage";
 export default function App() {
   useEffect(() => {
     initializeApp();
-    if (window.location.search.includes("seed=demo")) {
+    // 見本データは全データを確認なしで置き換えるので、開発時(npm run dev)だけ動かす。
+    // 本番ビルドでは import.meta.env.DEV が false になり、seedDemo もビルドから外れる
+    if (import.meta.env.DEV && window.location.search.includes("seed=demo")) {
       import("./db/seedDemo").then((m) => m.seedDemo());
     }
   }, []);
