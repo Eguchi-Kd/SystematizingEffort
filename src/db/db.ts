@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type {
   Countermeasure,
   Habit,
+  Judgement,
   Log,
   ReasonTag,
   Settings,
@@ -15,6 +16,7 @@ export class AppDatabase extends Dexie {
   weeklyChecks!: EntityTable<WeeklyCheck, "id">;
   countermeasures!: EntityTable<Countermeasure, "id">;
   settings!: EntityTable<Settings, "id">;
+  judgements!: EntityTable<Judgement, "id">;
 
   constructor(name = "effort-system") {
     super(name);
@@ -25,6 +27,10 @@ export class AppDatabase extends Dexie {
       weeklyChecks: "id, habitId, weekStart, &[habitId+weekStart]",
       countermeasures: "id, habitId",
       settings: "id",
+    });
+    // 版2: AI審判の判定の記録を足す(JUDGE_SPEC 8.6)。版1の定義は消さない
+    this.version(2).stores({
+      judgements: "id, habitId, date, status",
     });
   }
 }

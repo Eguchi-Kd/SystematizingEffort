@@ -5,6 +5,8 @@ import { db } from "../../db/db";
 import { saveHabit, setHabitStatus } from "../../db/repo";
 import type { Habit } from "../../domain/types";
 import Button from "../components/Button";
+import JudgeSettings from "../components/JudgeSettings";
+import { judgeConfigForSave, judgeConfigValid } from "../../judge/config";
 
 const DAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 
@@ -46,10 +48,11 @@ export default function HabitEditPage() {
     form.minAmount <= form.amount &&
     form.schedule.days.length > 0 &&
     (form.schedule.time?.trim() || form.schedule.cue?.trim()) &&
-    form.place.trim().length > 0;
+    form.place.trim().length > 0 &&
+    judgeConfigValid(form.judge);
 
   const handleSave = async () => {
-    await saveHabit(form, db);
+    await saveHabit({ ...form, judge: judgeConfigForSave(form.judge) }, db);
     navigate(-1);
   };
 
@@ -187,7 +190,10 @@ export default function HabitEditPage() {
                 prev
                   ? {
                       ...prev,
-                      schedule: { ...prev.schedule, time: e.target.value || undefined },
+                      schedule: {
+                        ...prev.schedule,
+                        time: e.target.value || undefined,
+                      },
                     }
                   : prev,
               )
@@ -208,7 +214,10 @@ export default function HabitEditPage() {
                 prev
                   ? {
                       ...prev,
-                      schedule: { ...prev.schedule, cue: e.target.value || undefined },
+                      schedule: {
+                        ...prev.schedule,
+                        cue: e.target.value || undefined,
+                      },
                     }
                   : prev,
               )
@@ -266,6 +275,11 @@ export default function HabitEditPage() {
             className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
           />
         </div>
+
+        <JudgeSettings
+          value={form.judge}
+          onChange={(judge) => set("judge", judge)}
+        />
 
         <Button
           size="lg"

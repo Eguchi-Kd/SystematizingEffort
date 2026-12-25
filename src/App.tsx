@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db/db";
 import { initializeApp } from "./db/init";
+import { BridgeProvider } from "./judge/BridgeProvider";
 import BottomNav from "./ui/components/BottomNav";
 import HabitDetailPage from "./ui/pages/HabitDetailPage";
 import HabitEditPage from "./ui/pages/HabitEditPage";
@@ -28,30 +29,35 @@ export default function App() {
   const needsOnboarding = settings !== undefined && !settings?.onboarded;
 
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <div className="mx-auto min-h-screen max-w-lg pb-16">
-        <Routes>
-          {needsOnboarding ? (
-            <>
-              <Route path="/onboarding" element={<OnboardingPage />} />
-              <Route path="*" element={<Navigate to="/onboarding" replace />} />
-            </>
-          ) : (
-            <>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/review" element={<ReviewPage />} />
-              <Route path="/habits" element={<HabitsPage />} />
-              <Route path="/habits/new" element={<HabitNewPage />} />
-              <Route path="/habits/:id" element={<HabitDetailPage />} />
-              <Route path="/habits/:id/edit" element={<HabitEditPage />} />
-              <Route path="/weekly" element={<WeeklyCheckPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/onboarding" element={<OnboardingPage />} />
-            </>
-          )}
-        </Routes>
-        {!needsOnboarding && <BottomNav />}
-      </div>
-    </BrowserRouter>
+    <BridgeProvider>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <div className="mx-auto min-h-screen max-w-lg pb-16">
+          <Routes>
+            {needsOnboarding ? (
+              <>
+                <Route path="/onboarding" element={<OnboardingPage />} />
+                <Route
+                  path="*"
+                  element={<Navigate to="/onboarding" replace />}
+                />
+              </>
+            ) : (
+              <>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/review" element={<ReviewPage />} />
+                <Route path="/habits" element={<HabitsPage />} />
+                <Route path="/habits/new" element={<HabitNewPage />} />
+                <Route path="/habits/:id" element={<HabitDetailPage />} />
+                <Route path="/habits/:id/edit" element={<HabitEditPage />} />
+                <Route path="/weekly" element={<WeeklyCheckPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/onboarding" element={<OnboardingPage />} />
+              </>
+            )}
+          </Routes>
+          {!needsOnboarding && <BottomNav />}
+        </div>
+      </BrowserRouter>
+    </BridgeProvider>
   );
 }

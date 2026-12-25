@@ -26,6 +26,7 @@ import {
 } from "../../domain/stats";
 import Button from "../components/Button";
 import Card from "../components/Card";
+import JudgeResult from "../components/JudgeResult";
 import MonthCalendar from "../components/MonthCalendar";
 
 export default function HabitDetailPage() {
@@ -48,6 +49,16 @@ export default function HabitDetailPage() {
       [id],
     ) ?? [];
   const reasonTags = useLiveQuery(() => db.reasonTags.toArray()) ?? [];
+  // 最新の AI審判の結果(JUDGE_SPEC 8.3)
+  const latestJudgement = useLiveQuery(
+    async () =>
+      id
+        ? (await db.judgements.where("habitId").equals(id).toArray())
+            .filter((j) => j.status === "done")
+            .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0]
+        : undefined,
+    [id],
+  );
 
   if (!habit) {
     return (
@@ -130,6 +141,15 @@ export default function HabitDetailPage() {
           </p>
         )}
       </div>
+
+      {habit.judge?.enabled && latestJudgement && (
+        <Card>
+          <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+            最新のAIの確認({latestJudgement.date})
+          </p>
+          <JudgeResult judgement={latestJudgement} />
+        </Card>
+      )}
 
       <Card>
         <p className="text-sm text-gray-500 dark:text-gray-400">

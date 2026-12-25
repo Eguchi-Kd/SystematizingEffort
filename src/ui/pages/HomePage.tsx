@@ -2,16 +2,28 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../../db/db";
-import { recordDone, recordMissed, undoLog } from "../../db/repo";
-import { toLocalDate, addDays, diffDays, weekdayOf, weekStartOf } from "../../domain/dates";
+import {
+  pendingJudgementKeys,
+  recordDone,
+  recordMissed,
+  undoLog,
+} from "../../db/repo";
+import {
+  toLocalDate,
+  addDays,
+  diffDays,
+  weekdayOf,
+  weekStartOf,
+} from "../../domain/dates";
 import { formatDateShort } from "../../domain/display";
 import { formatIntention } from "../../domain/formatIntention";
 import { pendingReasonPrompts } from "../../domain/reasons";
 import { isScheduled, scheduledDates } from "../../domain/schedule";
-import type { Habit, Log, ReasonTag } from "../../domain/types";
+import type { Habit, Judgement, Log, ReasonTag } from "../../domain/types";
 import Button from "../components/Button";
 import Card from "../components/Card";
 import BottomSheet from "../components/BottomSheet";
+import JudgePanel from "../components/JudgePanel";
 
 function ReasonCard({
   habitName,
@@ -63,12 +75,14 @@ function HabitCard({
   today,
   weeklyDone,
   weeklyScheduled,
+  latestJudgement,
 }: {
   habit: Habit;
   log?: Log;
   today: string;
   weeklyDone?: number;
   weeklyScheduled?: number;
+  latestJudgement?: Judgement;
 }) {
   const [amountSheetOpen, setAmountSheetOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState("");
@@ -161,6 +175,8 @@ function HabitCard({
         </Button>
       )}
 
+      <JudgePanel habit={habit} latest={latestJudgement} />
+
       <BottomSheet
         open={amountSheetOpen}
         onClose={() => setAmountSheetOpen(false)}
@@ -175,9 +191,7 @@ function HabitCard({
             className="flex-1 rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
             autoFocus
           />
-          <span className="text-gray-700 dark:text-gray-300">
-            {habit.unit}
-          </span>
+          <span className="text-gray-700 dark:text-gray-300">{habit.unit}</span>
         </div>
         <Button
           size="lg"
@@ -279,6 +293,7 @@ export default function HomePage() {
   const tags = allTags.filter((t) => !t.archived);
   const settings = useLiveQuery(() => db.settings.get("singleton"));
   const weeklyChecks = useLiveQuery(() => db.weeklyChecks.toArray()) ?? [];
+  const judgements = useLiveQuery(() => db.judgements.toArray()) ?? [];
 
   const [deferredReasons, setDeferredReasons] = useState<Set<string>>(
     new Set(),
@@ -298,11 +313,22 @@ export default function HomePage() {
     );
   }
 
-  const prompts = pendingReasonPrompts(activeHabits, logs, today).filter(
-    (p) => !deferredReasons.has(`${p.habitId}:${p.date}`),
-  );
+  // 確認中の AI審判がある日は「記録なし。何があった?」と聞かない(JUDGE_SPEC 8.4)
+  const prompts = pendingReasonPrompts(
+    activeHabits,
+    logs,
+    today,
+    pendingJudgementKeys(judgements),
+  ).filter((p) => !deferredReasons.has(`${p.habitId}:${p.date}`));
 
   const logMap = new Map(logs.map((l) => [`${l.habitId}:${l.date}`, l]));
+  // 今日提出した判定のうち、最新のもの
+  const latestToday = new Map<string, Judgement>();
+  for (const j of judgements) {
+    if (j.date !== today) continue;
+    const cur = latestToday.get(j.habitId);
+    if (!cur || cur.submittedAt < j.submittedAt) latestToday.set(j.habitId, j);
+  }
   const scheduledToday = activeHabits.filter((h) => isScheduled(h, today));
   const offSchedule = activeHabits.filter((h) => !isScheduled(h, today));
 
@@ -395,6 +421,7 @@ export default function HomePage() {
                 today={today}
                 weeklyDone={ws?.done}
                 weeklyScheduled={ws?.scheduled}
+                latestJudgement={latestToday.get(h.id)}
               />
             );
           })}
@@ -420,6 +447,7 @@ export default function HomePage() {
                   today={today}
                   weeklyDone={ws?.done}
                   weeklyScheduled={ws?.scheduled}
+                  latestJudgement={latestToday.get(h.id)}
                 />
               );
             })}

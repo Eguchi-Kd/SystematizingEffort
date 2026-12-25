@@ -1,6 +1,15 @@
 import { diffDays, toLocalDate } from "../domain/dates";
 import { exportDataSchema } from "../domain/exportSchema";
-import type { Countermeasure, Habit, HabitStatus, LocalDate, WeeklyCheck } from "../domain/types";
+import type {
+  Countermeasure,
+  FinalVerdict,
+  Habit,
+  HabitStatus,
+  Judgement,
+  JudgementStatus,
+  LocalDate,
+  WeeklyCheck,
+} from "../domain/types";
 import type { AppDatabase } from "./db";
 import { db as defaultDb } from "./db";
 
@@ -36,9 +45,11 @@ export async function recordDone(
 
   if (existing) {
     if (existing.done) {
+      // 人が手を加えた記録は、手で付けた記録として扱う(judgementId を消す)
       await db.logs.update(existing.id, {
         amount: existing.amount + effectiveAmount,
         recordedAt: new Date().toISOString(),
+        judgementId: undefined,
       });
     } else {
       await db.logs.update(existing.id, {
@@ -46,6 +57,7 @@ export async function recordDone(
         amount: effectiveAmount,
         reasonTagIds: [],
         recordedAt: new Date().toISOString(),
+        judgementId: undefined,
       });
     }
   } else {
@@ -97,6 +109,7 @@ export async function recordMissed(
       reasonTagIds,
       memo,
       recordedAt: new Date().toISOString(),
+      judgementId: undefined,
     });
   } else {
     await db.logs.add({
@@ -164,7 +177,7 @@ export async function saveCountermeasure(
 export async function exportAll(
   db: AppDatabase = defaultDb,
 ): Promise<string> {
-  const [habits, logs, reasonTags, weeklyChecks, countermeasures, settings] =
+  const [habits, logs, reasonTags, weeklyChecks, countermeasures, settings, judgements] =
     await Promise.all([
       db.habits.toArray(),
       db.logs.toArray(),
@@ -172,17 +185,19 @@ export async function exportAll(
       db.weeklyChecks.toArray(),
       db.countermeasures.toArray(),
       db.settings.get("singleton"),
+      db.judgements.toArray(),
     ]);
 
   const data = {
     app: "effort-system" as const,
-    version: 1 as const,
+    version: 2 as const,
     exportedAt: new Date().toISOString(),
     habits,
     logs,
     reasonTags,
     weeklyChecks,
     countermeasures,
+    judgements,
     settings: settings ?? {
       id: "singleton" as const,
       showStreak: true,
@@ -228,6 +243,7 @@ export async function importAll(
       db.weeklyChecks,
       db.countermeasures,
       db.settings,
+      db.judgements,
     ],
     async () => {
       await Promise.all([
@@ -237,6 +253,7 @@ export async function importAll(
         db.weeklyChecks.clear(),
         db.countermeasures.clear(),
         db.settings.clear(),
+        db.judgements.clear(),
       ]);
 
       await Promise.all([
@@ -246,9 +263,91 @@ export async function importAll(
         db.weeklyChecks.bulkAdd(data.weeklyChecks),
         db.countermeasures.bulkAdd(data.countermeasures),
         db.settings.put(data.settings),
+        db.judgements.bulkAdd(data.judgements),
       ]);
     },
   );
 
   return { success: true };
+}
+
+// ---- AI審判(JUDGE_SPEC 8.4) ----
+
+/** 判定の最終結果。利用者が直した結果を優先し、AI の判定は上書きしない */
+export function finalVerdictOf(j: Judgement): FinalVerdict | undefined {
+  return j.userVerdict ?? j.aiVerdict;
+}
+
+/**
+ * 判定の結果を記録に反映する。1つのトランザクションで処理する。
+ * 最終結果が appliedVerdict と同じなら何もしない(同じ結果を2回反映しても量を増やさない)。
+ * recordDone は使わない(量を足す作りで、3日より前の日付ではエラーになるため)
+ */
+export async function applyJudgement(judgementId: string, db: AppDatabase = defaultDb): Promise<void> {
+  await db.transaction("rw", [db.judgements, db.logs], async () => {
+    const j = await db.judgements.get(judgementId);
+    if (!j) return;
+    const verdict = finalVerdictOf(j);
+    if (verdict === undefined || verdict === j.appliedVerdict) return;
+
+    const existing = await db.logs.where("[habitId+date]").equals([j.habitId, j.date]).first();
+    let previousLog = j.previousLog;
+
+    if (verdict === "clear") {
+      if (!existing) {
+        await db.logs.add({
+          id: crypto.randomUUID(),
+          habitId: j.habitId,
+          date: j.date,
+          done: true,
+          amount: j.amountSnapshot,
+          reasonTagIds: [],
+          recordedAt: new Date().toISOString(),
+          judgementId: j.id,
+        });
+      } else if (!existing.done) {
+        // 「記録なし」の理由を上書きする。「まだ」に直した時に戻せるよう、元の記録を残す
+        previousLog = existing;
+        await db.logs.put({
+          ...existing,
+          done: true,
+          amount: j.amountSnapshot,
+          reasonTagIds: [],
+          memo: undefined,
+          recordedAt: new Date().toISOString(),
+          judgementId: j.id,
+        });
+      }
+      // done: true の記録があれば何もしない
+    } else if (verdict === "not_clear") {
+      if (existing && existing.judgementId === j.id) {
+        if (previousLog) {
+          await db.logs.put(previousLog);
+          previousLog = undefined;
+        } else {
+          await db.logs.delete(existing.id);
+        }
+      }
+    }
+    // undecided では何もしない
+
+    await db.judgements.update(j.id, { appliedVerdict: verdict, previousLog });
+  });
+}
+
+/** 利用者が判定を直す。いつでも「できた」「まだ」に直せる */
+export async function setUserVerdict(
+  judgementId: string,
+  verdict: "clear" | "not_clear",
+  db: AppDatabase = defaultDb,
+): Promise<void> {
+  await db.judgements.update(judgementId, { userVerdict: verdict });
+  await applyJudgement(judgementId, db);
+}
+
+const PENDING_STATUSES = new Set<JudgementStatus>(["sending", "queued", "running"]);
+
+/** 確認中(sending / queued / running)の判定がある「習慣id:日付」 */
+export function pendingJudgementKeys(judgements: Judgement[]): Set<string> {
+  return new Set(judgements.filter((j) => PENDING_STATUSES.has(j.status)).map((j) => `${j.habitId}:${j.date}`));
 }

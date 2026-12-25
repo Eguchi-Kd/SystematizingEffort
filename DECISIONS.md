@@ -101,3 +101,18 @@
 - Windows で、書いた直後のファイルの削除・名前の変更が EPERM/EBUSY で失敗することに備え、少し待って最大5回試す。recover のテストが約60回に2回失敗した（原因は未確定。仕事の開始時の保存の失敗で写真が消えた可能性）。テストは判定に入るまで待ち、キューのエラーログも一緒に確かめる形にした。ログには例外の種類と EPERM などの code だけを書く
 - 開発中のために、ルートの vite.config.ts に server.proxy（/api → http://127.0.0.1:8787）を足した
 - テストは先に書けておらず、実装の後に書いた（JUDGE_SPEC 0章の5と異なる）
+
+## AI審判 M3 Web（2026-12-26）
+- API は画面と同じ接続元の `/api` に置く（bridge は /SystematizingEffort/ で画面を、/api で API を出す）。公開版では /api/health に GitHub の HTML が返るので、中身の形（service: "effort-system-bridge"）まで見て「bridge なし」と判断する
+- bridge の有無は、アプリを開いた時と、画面が表示に戻った時に確かめる。5秒ごとの確認は、queued / running の判定がある時だけ通信する（公開版で意味のない要求を送り続けないため）
+- 送信に失敗した提出は sending のまま errorCode "send_failed" を付け、証拠（写真の Blob や文）はメモリだけに置いて同じ id で再送できるようにした。写真はブラウザの DB に保存しない。開き直した時に sending が残っていて bridge に同じ id がなければ upload_lost。定期の確認では sending を触らない（送信中の提出を、届く前に失敗扱いにしないため）
+- queued / running の判定が bridge になければ errorCode "lost"（30日で消えた時など）
+- ホームのカードには、今日提出した最新の判定を出す。習慣の詳細には、最新の完了した判定を日付つきで出す
+- 写真の縮小は createImageBitmap（imageOrientation: "from-image"）と canvas の toBlob（JPEG 0.85）で行う。読めなければ「この写真は読み込めませんでした。JPEGかPNGで試してください」。jsdom では canvas が動かないので、大きさの計算（fitSize）だけをテストした
+- 編集画面で AI審判をオフにした時、条件や自分像が足りない設定は保存しない（judge を残さない）。中身のある設定はオフでも enabled: false で残す。足りない設定を残すと、書き出したファイルを読み込めなくなるため
+- 習慣の判定の設定（judgeConfigSchema）は exportSchema.ts に置き、書き出しの確認と編集画面の確認で同じものを使う
+- 書き出しの版2は discriminatedUnion で1と2を受け付け、版1は judgements を空にする。知らない版は読み込まない
+- applyJudgement で「記録なし」を clear で上書きする時は、reasonTagIds を空にし memo も消す（元の記録は previousLog に丸ごと残す）
+- ブラウザでの確認は、bridge（本物の Ollama）とヘッドレス Edge で行った。ヘッドレスでは、しばらくすると document.visibilityState が hidden になり、アプリの定期確認が仕様どおり止まる。確認では Emulation.setFocusEmulationEnabled で表示中を保った
+- テストを先に書いて失敗を確かめたのは、データの部分（judgement.test.ts の17件）だけ。通信・同期（sync.test.ts）と画面（Judge.test.tsx）のテストは実装の後に書いた
+- README.md を新しく作り、bridge の起動と、GitHub Pages の記録を移す手順（8.6）を書いた。スマホからの接続は M4 で足す
