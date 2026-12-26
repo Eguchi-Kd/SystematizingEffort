@@ -164,6 +164,23 @@ describe("exportAll / importAll", () => {
     }
   });
 
+  it("音と振動の設定も書き出して戻せる。古いファイル(設定なし)も読める", async () => {
+    await db.settings.put({ id: "singleton", showStreak: true, onboarded: true, sound: false, haptics: false });
+    const json = await exportAll(db);
+    const db2 = new AppDatabase(`test-import-${crypto.randomUUID()}`);
+    try {
+      expect((await importAll(json, db2)).success).toBe(true);
+      expect(await db2.settings.get("singleton")).toMatchObject({ sound: false, haptics: false });
+
+      const old = JSON.parse(json);
+      delete old.settings.sound;
+      delete old.settings.haptics;
+      expect((await importAll(JSON.stringify(old), db2)).success).toBe(true);
+    } finally {
+      await db2.delete();
+    }
+  });
+
   it("不正データでは何も変更しない", async () => {
     await recordDone("h1", todayStr(), undefined, db);
     const result = await importAll('{"invalid": true}', db);

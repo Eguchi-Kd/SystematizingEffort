@@ -7,7 +7,10 @@ import { smallStartSuggestion } from "../../domain/guards";
 import type { Habit, HabitKind, JudgeConfig } from "../../domain/types";
 import { saveHabit } from "../../db/repo";
 import { db } from "../../db/db";
+import Mascot from "../art/Mascot";
 import Button from "../components/Button";
+import LessonShell from "../components/LessonShell";
+import TextField from "../components/TextField";
 import JudgeSettings from "../components/JudgeSettings";
 import { judgeConfigForSave, judgeConfigValid } from "../../judge/config";
 
@@ -139,67 +142,69 @@ export default function HabitNewPage() {
     navigate("/");
   };
 
-  return (
-    <div className="flex min-h-screen flex-col p-4 pb-20">
-      <div className="mb-4 flex items-center justify-between">
-        {step > 1 ? (
-          <button
-            onClick={() => setStep(step - 1)}
-            className="text-blue-600 dark:text-blue-400"
-            aria-label="前のステップに戻る"
-          >
-            戻る
-          </button>
-        ) : (
-          <button
-            onClick={() => navigate(-1)}
-            className="text-gray-500 dark:text-gray-400"
-          >
-            キャンセル
-          </button>
-        )}
-        <span className="text-sm text-gray-500 dark:text-gray-400">
-          {step}/4
-        </span>
-      </div>
+  const TITLES = [
+    "どんな習慣をつくりますか?",
+    "何を、どれだけやりますか?",
+    "いつ、どこでやりますか?",
+    "この内容で始めますか?",
+  ];
+  const dirty =
+    form.name.trim() !== "" || form.replacesText.trim() !== "" || form.days.length > 0;
 
+  return (
+    <LessonShell
+      step={step}
+      total={4}
+      title={TITLES[step - 1]}
+      dirty={dirty}
+      onClose={() => navigate(-1)}
+      onBack={step > 1 ? () => setStep(step - 1) : undefined}
+      primaryLabel={step < 4 ? "次へ" : "この内容で始める"}
+      primaryDisabled={step < 4 ? !canNext() : !judgeConfigValid(judge)}
+      onPrimary={step < 4 ? () => setStep(step + 1) : handleSave}
+      lead={
+        step === 1 ? (
+          <Mascot pose="wave" says="1画面に1つずつ決めていきます" size={72} />
+        ) : step === 4 ? (
+          <Mascot pose="read" size={72} />
+        ) : undefined
+      }
+    >
       {step === 1 && (
         <div className="space-y-4">
-          <h1 className="text-xl font-bold">どんな習慣をつくりますか?</h1>
-          <div className="flex gap-3">
-            <Button
-              variant={form.kind === "build" ? "primary" : "secondary"}
-              size="lg"
-              className="flex-1"
-              onClick={() => set("kind", "build")}
-            >
-              始めたい
-            </Button>
-            <Button
-              variant={form.kind === "replace" ? "primary" : "secondary"}
-              size="lg"
-              className="flex-1"
-              onClick={() => set("kind", "replace")}
-            >
-              やめたい
-            </Button>
+          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="習慣の種類">
+            {(
+              [
+                ["build", "始めたい", "新しい行動を増やす"],
+                ["replace", "やめたい", "別の行動に置き換える"],
+              ] as const
+            ).map(([kind, label, sub]) => (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={form.kind === kind}
+                onClick={() => set("kind", kind)}
+                className={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-b-4 p-3 ${
+                  form.kind === kind ? "border-primary bg-primary-tint" : "border-border bg-surface"
+                }`}
+              >
+                <span className="text-h2">{label}</span>
+                <span className="text-caption text-text-2">{sub}</span>
+                {form.kind === kind && <span className="text-caption text-primary">✓ 選択中</span>}
+              </button>
+            ))}
           </div>
           {form.kind === "replace" && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                やめたいこと
-              </label>
-              <input
-                type="text"
+              <TextField
+                label="やめたいこと"
                 value={form.replacesText}
                 onChange={(e) => set("replacesText", e.target.value)}
                 placeholder="例: 寝る直前の夕食"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
               />
               {form.replacesText.trim() && (
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  代わりに何をしますか?
-                </p>
+                <p className="mt-2 text-label text-text-2">代わりに何をしますか? 次で決めます</p>
               )}
             </div>
           )}
@@ -208,82 +213,54 @@ export default function HabitNewPage() {
 
       {step === 2 && (
         <div className="space-y-4">
-          <h1 className="text-xl font-bold">行動と量</h1>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              行動名
-            </label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              placeholder="例: ランニング"
-              maxLength={40}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              目的{persona === "meaning" ? "" : "（任意）"}
-            </label>
-            <input
-              type="text"
-              value={form.purpose}
-              onChange={(e) => set("purpose", e.target.value)}
-              placeholder="例: 健康維持のため"
-              maxLength={200}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
+          <TextField
+            label="行動名"
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+            placeholder="例: ランニング"
+            maxLength={40}
+          />
+          <TextField
+            label={`目的${persona === "meaning" ? "" : "（任意）"}`}
+            value={form.purpose}
+            onChange={(e) => set("purpose", e.target.value)}
+            placeholder="例: 健康維持のため"
+            maxLength={200}
+          />
           <div className="flex gap-3">
-            <div className="flex-1">
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                単位
-              </label>
-              <input
-                type="text"
-                value={form.unit}
-                onChange={(e) => set("unit", e.target.value)}
-                placeholder="例: 分"
-                maxLength={10}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-              />
-            </div>
-            <div className="flex-1">
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                1回の量
-              </label>
-              <input
-                type="number"
-                value={form.amount}
-                onChange={(e) => set("amount", e.target.value)}
-                min="1"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              絶対にできる量
-            </label>
-            <input
+            <TextField
+              className="flex-1"
+              label="単位"
+              value={form.unit}
+              onChange={(e) => set("unit", e.target.value)}
+              placeholder="例: 分"
+              maxLength={10}
+            />
+            <TextField
+              className="flex-1"
+              label="1回の量"
               type="number"
-              value={form.minAmount}
-              onChange={(e) => set("minAmount", e.target.value)}
+              value={form.amount}
+              onChange={(e) => set("amount", e.target.value)}
               min="1"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
             />
           </div>
+          <TextField
+            label="絶対にできる量"
+            type="number"
+            value={form.minAmount}
+            onChange={(e) => set("minAmount", e.target.value)}
+            min="1"
+          />
           {suggestion !== null && !smallStartApplied && (
-            <div className="rounded-lg bg-blue-50 p-3 dark:bg-blue-900/30">
-              <p className="text-sm text-blue-800 dark:text-blue-200">
+            <div className="card border-primary bg-primary-tint p-4">
+              <p className="text-label">
                 まず {suggestion}
                 {form.unit.trim()} から始めませんか?
               </p>
               <Button
-                variant="ghost"
                 size="sm"
-                className="mt-1"
+                className="mt-2"
                 onClick={() => {
                   set("amount", String(suggestion));
                   setSmallStartApplied(true);
@@ -298,20 +275,18 @@ export default function HabitNewPage() {
 
       {step === 3 && (
         <div className="space-y-4">
-          <h1 className="text-xl font-bold">実行意図</h1>
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              曜日
-            </label>
+            <p className="mb-2 text-label">曜日</p>
             <div className="flex gap-1">
               {DAY_LABELS.map((label, i) => (
                 <button
                   key={i}
+                  type="button"
                   onClick={() => toggleDay(i)}
-                  className={`flex-1 rounded-lg py-2 text-sm font-medium ${
+                  className={`min-h-12 flex-1 rounded-2xl border-2 border-b-4 text-label ${
                     form.days.includes(i)
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                      ? "border-primary-edge bg-primary text-white"
+                      : "border-border bg-surface"
                   }`}
                   aria-pressed={form.days.includes(i)}
                   aria-label={`${label}曜日`}
@@ -321,117 +296,58 @@ export default function HabitNewPage() {
               ))}
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              時刻
-            </label>
-            <input
-              type="time"
-              value={form.time}
-              onChange={(e) => set("time", e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              きっかけ行動
-            </label>
-            <input
-              type="text"
-              value={form.cue}
-              onChange={(e) => set("cue", e.target.value)}
-              placeholder="例: 夕食の後"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              時刻ときっかけ行動の少なくとも一方を入力してください
-            </p>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              場所
-            </label>
-            <input
-              type="text"
-              value={form.place}
-              onChange={(e) => set("place", e.target.value)}
-              placeholder="例: ジム"
-              maxLength={40}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              やり方（任意）
-            </label>
-            <input
-              type="text"
-              value={form.how}
-              onChange={(e) => set("how", e.target.value)}
-              placeholder="例: ゆっくり"
-              maxLength={80}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              環境設計メモ{persona === "regret" ? "" : "（任意）"}
-            </label>
-            <input
-              type="text"
-              value={form.commitmentNote}
-              onChange={(e) => set("commitmentNote", e.target.value)}
-              placeholder="例: スマホを別室に置く"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
+          <TextField
+            label="時刻"
+            type="time"
+            value={form.time}
+            onChange={(e) => set("time", e.target.value)}
+          />
+          <TextField
+            label="きっかけ行動"
+            value={form.cue}
+            onChange={(e) => set("cue", e.target.value)}
+            placeholder="例: 夕食の後"
+            hint="時刻ときっかけ行動の少なくとも一方を入力してください"
+          />
+          <TextField
+            label="場所"
+            value={form.place}
+            onChange={(e) => set("place", e.target.value)}
+            placeholder="例: ジム"
+            maxLength={40}
+          />
+          <TextField
+            label="やり方（任意）"
+            value={form.how}
+            onChange={(e) => set("how", e.target.value)}
+            placeholder="例: ゆっくり"
+            maxLength={80}
+          />
+          <TextField
+            label={`環境設計メモ${persona === "regret" ? "" : "（任意）"}`}
+            value={form.commitmentNote}
+            onChange={(e) => set("commitmentNote", e.target.value)}
+            placeholder="例: スマホを別室に置く"
+          />
           {persona === "notfun" && (
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                楽しくする工夫
-              </label>
-              <input
-                type="text"
-                value={form.funNote}
-                onChange={(e) => set("funNote", e.target.value)}
-                placeholder="例: 好きな音楽を聴きながらやる"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-              />
-            </div>
+            <TextField
+              label="楽しくする工夫"
+              value={form.funNote}
+              onChange={(e) => set("funNote", e.target.value)}
+              placeholder="例: 好きな音楽を聴きながらやる"
+            />
           )}
         </div>
       )}
 
       {step === 4 && (
         <div className="space-y-6">
-          <h1 className="text-xl font-bold">確認</h1>
-          <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
+          <p className="card p-4 text-h2" data-testid="intention">
             {formatIntention(buildHabit())}
           </p>
           <JudgeSettings value={judge} onChange={setJudge} />
-          <Button
-            size="lg"
-            className="w-full"
-            disabled={!judgeConfigValid(judge)}
-            onClick={handleSave}
-          >
-            この内容で始める
-          </Button>
         </div>
       )}
-
-      {step < 4 && (
-        <div className="mt-auto pt-6">
-          <Button
-            size="lg"
-            className="w-full"
-            disabled={!canNext()}
-            onClick={() => setStep(step + 1)}
-          >
-            次へ
-          </Button>
-        </div>
-      )}
-    </div>
+    </LessonShell>
   );
 }

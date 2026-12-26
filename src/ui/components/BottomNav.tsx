@@ -1,33 +1,36 @@
 import { NavLink } from "react-router";
+import Art, { type ArtId } from "../art/Art";
 
-const tabs = [
-  { to: "/", label: "ホーム" },
-  { to: "/review", label: "振り返り" },
-  { to: "/habits", label: "習慣" },
-  { to: "/settings", label: "設定" },
-] as const;
+const tabs: { to: string; label: string; icon: ArtId }[] = [
+  { to: "/", label: "ホーム", icon: "tab-home" },
+  { to: "/review", label: "振り返り", icon: "tab-review" },
+  { to: "/habits", label: "習慣", icon: "tab-habits" },
+  { to: "/settings", label: "設定", icon: "tab-settings" },
+];
 
+/** 下部タブ。今いるタブは枠で囲み、文字の色と太さでも示す(色だけで伝えない) */
 export default function BottomNav() {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 border-t border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900"
+      className="bottom-actions fixed inset-x-0 bottom-0 z-30 border-t-2 border-border bg-surface pt-1"
       aria-label="メインナビゲーション"
     >
-      <ul className="mx-auto flex max-w-lg list-none p-0">
+      <ul className="mx-auto flex max-w-lg list-none gap-1 px-2">
         {tabs.map((tab) => (
           <li key={tab.to} className="flex-1">
             <NavLink
               to={tab.to}
               end={tab.to === "/"}
+              aria-label={tab.label}
               className={({ isActive }) =>
-                `flex flex-col items-center py-3 text-sm no-underline ${
+                `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 text-caption no-underline ${
                   isActive
-                    ? "font-bold text-blue-600 dark:text-blue-400"
-                    : "text-gray-500 dark:text-gray-400"
+                    ? "border-primary bg-primary-tint font-bold text-primary"
+                    : "border-transparent text-text-2"
                 }`
               }
-              aria-label={tab.label}
             >
+              <Art id={tab.icon} size={28} />
               {tab.label}
             </NavLink>
           </li>

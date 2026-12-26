@@ -62,8 +62,8 @@ export default function HabitDetailPage() {
 
   if (!habit) {
     return (
-      <div className="p-4 pb-20">
-        <p className="text-gray-500">読み込み中...</p>
+      <div className="p-4 pb-24">
+        <p className="text-text-2">読み込み中...</p>
       </div>
     );
   }
@@ -109,34 +109,34 @@ export default function HabitDetailPage() {
   };
 
   return (
-    <div className="flex-1 space-y-4 p-4 pb-20">
+    <div className="flex-1 space-y-4 p-4 pb-24">
       <div className="flex items-center justify-between">
         <Link
           to="/habits"
-          className="text-blue-600 dark:text-blue-400"
+          className="text-primary"
         >
           戻る
         </Link>
         <Link
           to={`/habits/${habit.id}/edit`}
-          className="text-blue-600 dark:text-blue-400"
+          className="text-primary"
         >
           編集
         </Link>
       </div>
 
       <div>
-        <h1 className="text-xl font-bold">{habit.name}</h1>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <h1 className="text-h1">{habit.name}</h1>
+        <p className="mt-1 text-sm text-text-2">
           {formatIntention(habit)}
         </p>
         {habit.purpose && (
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-sm text-text-2">
             目的: {habit.purpose}
           </p>
         )}
         {habit.funNote && (
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-sm text-text-2">
             楽しくする工夫: {habit.funNote}
           </p>
         )}
@@ -144,7 +144,7 @@ export default function HabitDetailPage() {
 
       {habit.judge?.enabled && latestJudgement && (
         <Card>
-          <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mb-2 text-caption text-text-2">
             最新のAIの確認({latestJudgement.date})
           </p>
           <JudgeResult judgement={latestJudgement} />
@@ -152,31 +152,31 @@ export default function HabitDetailPage() {
       )}
 
       <Card>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+        <p className="text-sm text-text-2">
           これまで合計
         </p>
-        <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">
+        <p className="text-display">
           {cumulative}
           <span className="text-lg font-normal">{habit.unit}</span>
         </p>
       </Card>
 
       <Card>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+        <p className="text-sm text-text-2">
           28日間の達成
         </p>
-        <p className="text-xl font-bold text-gray-900 dark:text-gray-100">
+        <p className="text-h1">
           {rate28.done}/{rate28.scheduled} 回
         </p>
         {rate28.rate !== null && (
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <p className="text-sm text-text-2">
             ({Math.round(rate28.rate * 100)}%)
           </p>
         )}
       </Card>
 
       <Card>
-        <h2 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+        <h2 className="mb-2 text-label">
           週次推移（12週）
         </h2>
         <ResponsiveContainer width="100%" height={200}>
@@ -192,13 +192,13 @@ export default function HabitDetailPage() {
             <Bar
               dataKey="done"
               name="実行回数"
-              fill="#3b82f6"
+              fill="var(--primary)"
               radius={[2, 2, 0, 0]}
             />
             <Line
               dataKey="scheduled"
               name="予定回数"
-              stroke="#9ca3af"
+              stroke="var(--text-2)"
               strokeDasharray="4 4"
               dot={false}
               type="stepAfter"
@@ -217,14 +217,14 @@ export default function HabitDetailPage() {
       </Card>
 
       {settings?.showStreak && (
-        <p className="text-xs text-gray-400 dark:text-gray-500">
+        <p className="text-caption text-text-2">
           連続 {currentStreak} 日
         </p>
       )}
 
       {levelUp !== null && (
         <Card>
-          <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+          <p className="mb-2 text-sm">
             量を {levelUp}
             {habit.unit} に上げてみませんか?
           </p>
@@ -241,7 +241,7 @@ export default function HabitDetailPage() {
 
       {autoChartData.length > 0 && (
         <Card>
-          <h2 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+          <h2 className="mb-2 text-label">
             自動化スコア推移
           </h2>
           <ResponsiveContainer width="100%" height={150}>
@@ -257,7 +257,7 @@ export default function HabitDetailPage() {
               <Line
                 dataKey="score"
                 name="自動化スコア"
-                stroke="#10b981"
+                stroke="var(--primary)"
                 dot={{ r: 3 }}
                 type="monotone"
               />
@@ -268,14 +268,14 @@ export default function HabitDetailPage() {
 
       {reasons.length > 0 && (
         <Card>
-          <h2 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+          <h2 className="mb-2 text-label">
             理由の内訳
           </h2>
           <div className="space-y-1">
             {reasons.map((r) => (
               <div
                 key={r.tagId}
-                className="flex justify-between text-sm text-gray-600 dark:text-gray-400"
+                className="flex justify-between text-sm text-text-2"
               >
                 <span>{tagMap.get(r.tagId) ?? r.tagId}</span>
                 <span>{r.count}回</span>
@@ -287,13 +287,13 @@ export default function HabitDetailPage() {
 
       {countermeasures.length > 0 && (
         <Card>
-          <h2 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+          <h2 className="mb-2 text-label">
             登録した対策
           </h2>
           {countermeasures.map((cm) => (
             <div
               key={cm.id}
-              className="text-sm text-gray-600 dark:text-gray-400"
+              className="text-sm text-text-2"
             >
               {cm.conditionLabel}: {cm.action}
             </div>
@@ -303,7 +303,7 @@ export default function HabitDetailPage() {
 
       {canGraduate && habit.status === "active" && (
         <Card>
-          <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+          <p className="mb-2 text-sm">
             定着したようです。「定着済み」に移しますか?
           </p>
           <Button size="sm" onClick={() => handleStatus("graduated")}>
@@ -332,7 +332,7 @@ export default function HabitDetailPage() {
         </Button>
       )}
 
-      <div className="border-t border-gray-200 pt-4 dark:border-gray-700">
+      <div className="border-t-2 border-border pt-4">
         {habit.status === "active" ? (
           <div className="flex gap-2">
             <Button

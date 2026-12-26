@@ -15,12 +15,12 @@ function HabitRow({ habit, logs }: { habit: Habit; logs: Log[] }) {
   return (
     <Link
       to={`/habits/${habit.id}`}
-      className="flex items-center justify-between rounded-lg px-3 py-3 hover:bg-gray-50 dark:hover:bg-gray-800"
+      className="flex min-h-14 items-center justify-between rounded-2xl px-3 py-3 hover:bg-surface-2"
     >
-      <span className="font-medium text-gray-900 dark:text-gray-100">
+      <span className="text-label">
         {habit.name}
       </span>
-      <span className="text-sm text-gray-500 dark:text-gray-400">
+      <span className="text-sm text-text-2">
         28日間 {done}/{scheduled}回
       </span>
     </Link>
@@ -36,26 +36,26 @@ export default function HabitsPage() {
   const ended = habits.filter((h) => h.status === "ended");
 
   return (
-    <div className="flex-1 p-4 pb-20">
+    <div className="flex-1 p-4 pb-24">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-bold">習慣</h1>
+        <h1 className="text-h1">習慣</h1>
         <Link to="/habits/new">
           <Button size="sm">+ 新しい習慣</Button>
         </Link>
       </div>
 
       {habits.length === 0 && (
-        <p className="py-8 text-center text-gray-500 dark:text-gray-400">
+        <p className="py-8 text-center text-text-2">
           習慣がまだありません
         </p>
       )}
 
       {active.length > 0 && (
         <section className="mb-6">
-          <h2 className="mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+          <h2 className="mb-2 text-label text-text-2">
             実行中
           </h2>
-          <div className="divide-y divide-gray-100 dark:divide-gray-700">
+          <div className="divide-y-2 divide-border">
             {active.map((h) => (
               <HabitRow key={h.id} habit={h} logs={logs} />
             ))}
@@ -65,10 +65,10 @@ export default function HabitsPage() {
 
       {graduated.length > 0 && (
         <section className="mb-6">
-          <h2 className="mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+          <h2 className="mb-2 text-label text-text-2">
             定着済み
           </h2>
-          <div className="divide-y divide-gray-100 dark:divide-gray-700">
+          <div className="divide-y-2 divide-border">
             {graduated.map((h) => (
               <HabitRow key={h.id} habit={h} logs={logs} />
             ))}
@@ -78,10 +78,10 @@ export default function HabitsPage() {
 
       {ended.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+          <h2 className="mb-2 text-label text-text-2">
             終了
           </h2>
-          <div className="divide-y divide-gray-100 dark:divide-gray-700">
+          <div className="divide-y-2 divide-border">
             {ended.map((h) => (
               <HabitRow key={h.id} habit={h} logs={logs} />
             ))}

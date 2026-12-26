@@ -1,15 +1,13 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
-interface CardProps {
+interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
-  className?: string;
 }
 
-export default function Card({ children, className = "" }: CardProps) {
+/** 太い下辺で浮かせたカード */
+export default function Card({ children, className = "", ...rest }: CardProps) {
   return (
-    <div
-      className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}
-    >
+    <div className={`card p-4 ${className}`} {...rest}>
       {children}
     </div>
   );

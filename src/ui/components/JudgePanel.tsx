@@ -64,7 +64,7 @@ function SubmitSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} title="AIに確認してもらう">
-      <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+      <p className="mb-2 text-sm">
         クリア条件: {habit.judge?.criterion}
       </p>
       {evidence === "photo" ? (
@@ -83,16 +83,16 @@ function SubmitSheet({
           aria-label="やったことの説明"
           placeholder="やったことを一行で"
           rows={3}
-          className="mb-1 w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+          className="mb-1 field"
         />
       )}
       {evidence === "text" && (
-        <p className="mb-3 text-right text-xs text-gray-500">
+        <p className="mb-3 text-right text-caption text-text-2">
           {textLength}/{TEXT_MAX}
         </p>
       )}
       {error && (
-        <p className="mb-3 text-sm text-red-600 dark:text-red-400">{error}</p>
+        <p className="mb-3 text-sm text-danger">{error}</p>
       )}
       <Button
         size="lg"
@@ -128,7 +128,7 @@ export default function JudgePanel({
       {latest ? "もう一度AIに確認してもらう" : "AIに確認してもらう"}
     </Button>
   ) : (
-    <p className="text-xs text-gray-500 dark:text-gray-400">
+    <p className="text-caption text-text-2">
       {getBridgeUrl()
         ? BRIDGE_OFFLINE_MESSAGE
         : `AIの確認は${NO_BRIDGE_MESSAGE}`}
@@ -137,22 +137,22 @@ export default function JudgePanel({
 
   return (
     <div
-      className="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700"
+      className="mt-3 border-t-2 border-border pt-3"
       data-testid="judge-panel"
     >
       {latest?.status === "done" && <JudgeResult judgement={latest} />}
 
       {pending && latest && (
         <div className="space-y-1">
-          <p className="text-sm text-gray-700 dark:text-gray-300">確認中</p>
+          <p className="text-sm">確認中</p>
           {latest.status === "sending" &&
             latest.errorCode === "send_failed" && (
               <>
-                <p className="text-xs text-gray-500">
+                <p className="text-caption text-text-2">
                   {errorMessage("send_failed")}
                 </p>
                 {latest.configSnapshot.evidence === "photo" && (
-                  <p className="text-xs text-gray-500">{PHOTO_LOST_NOTE}</p>
+                  <p className="text-caption text-text-2">{PHOTO_LOST_NOTE}</p>
                 )}
                 {canResend(latest.id) && (
                   <Button
@@ -172,13 +172,13 @@ export default function JudgePanel({
               </>
             )}
           {unreachable && (
-            <p className="text-xs text-gray-500">{UNREACHABLE_MESSAGE}</p>
+            <p className="text-caption text-text-2">{UNREACHABLE_MESSAGE}</p>
           )}
         </div>
       )}
 
       {latest?.status === "error" && (
-        <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+        <p className="mb-2 text-sm">
           {errorMessage(latest.errorCode)}
         </p>
       )}

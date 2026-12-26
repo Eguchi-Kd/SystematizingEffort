@@ -5,6 +5,8 @@ import { db } from "./db/db";
 import App from "./App";
 
 beforeEach(async () => {
+  // 前のテストの後片付けで設定が消えると、アプリは /onboarding へ移る。その場所を次のテストに持ち込まない
+  window.history.pushState({}, "", "/");
   await db.settings.put({
     id: "singleton",
     showStreak: true,
@@ -68,5 +70,24 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("最初の習慣をつくる")).toBeInTheDocument();
     });
+  });
+});
+
+describe("レッスン形式の画面では下部タブを隠す", () => {
+  afterEach(() => {
+    window.history.pushState({}, "", "/");
+  });
+
+  it.each(["/habits/new", "/weekly"])("%s では下部タブを出さない(下に固定の主ボタンを隠さないため)", async (path) => {
+    window.history.pushState({}, "", path);
+    render(<App />);
+    await screen.findByTestId("lesson-shell").catch(() => screen.findByText("今週のチェックは完了しています"));
+    expect(screen.queryByRole("navigation", { name: "メインナビゲーション" })).not.toBeInTheDocument();
+  });
+
+  it("ホームでは下部タブを出す", async () => {
+    window.history.pushState({}, "", "/");
+    render(<App />);
+    expect(await screen.findByRole("navigation", { name: "メインナビゲーション" })).toBeInTheDocument();
   });
 });

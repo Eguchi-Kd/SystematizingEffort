@@ -122,6 +122,19 @@ PC版(bridge から開いた画面)や Tailscale 版に乗り換える時は、�
 - ルーターのポートは開けません。Ollama を直接公開しません
 - bridge の設定にないホスト名から開くと、403 になります
 
+### 画像を作り直す(開発する人向け)
+
+案内役とアイコンの画像(`public/art/`)は、PixelLab の API で作ったドット絵です。アプリの実行中は PixelLab に通信しません。
+
+```powershell
+$env:PIXELLAB_TOKEN = "..."               # トークンはファイルに書かない
+node scripts/art/generate.mjs --dry-run   # 作る予定だけ表示する
+node scripts/art/generate.mjs             # まだない画像だけ作る
+node scripts/art/generate.mjs --only tab-home --force   # 1枚だけ作り直す
+```
+
+作る画像の一覧と説明文は `scripts/art/manifest.mjs` にあります。作った画像は、周りの透明な余白を切ってから保存します。
+
 ### 判定精度の計測
 
 自分で正解を付けた写真で、どの設定が一番よく当たるかを測ります(写真は Git に入りません)。

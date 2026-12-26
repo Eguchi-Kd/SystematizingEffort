@@ -1,35 +1,35 @@
 import type { ButtonHTMLAttributes } from "react";
 
+export type ButtonVariant = "primary" | "accent" | "secondary" | "ghost" | "danger";
+export type ButtonSize = "sm" | "md" | "lg";
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
-  size?: "sm" | "md" | "lg";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** 横幅いっぱいにする */
+  block?: boolean;
 }
 
-const base =
-  "inline-flex items-center justify-center rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50";
-
-const variants = {
-  primary: "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600",
-  secondary: "bg-gray-100 text-gray-900 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600",
-  ghost: "text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800",
-  danger: "bg-red-600 text-white hover:bg-red-700",
+// 押せる高さは 48px 以上にする。sm は見た目 40px で、上下の余白で 48px にそろえる
+const sizes: Record<ButtonSize, string> = {
+  sm: "min-h-10 my-1 px-3 text-sm",
+  md: "min-h-12",
+  lg: "min-h-14 text-base",
 };
 
-const sizes = {
-  sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-base",
-  lg: "px-6 py-3 text-lg min-h-[48px]",
-};
-
+/** 押すと沈む立体ボタン */
 export default function Button({
   variant = "primary",
   size = "md",
+  block = false,
   className = "",
+  type = "button",
   ...props
 }: ButtonProps) {
   return (
     <button
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
+      type={type}
+      className={`btn btn-${variant} ${sizes[size]} ${block ? "w-full" : ""} ${className}`}
       {...props}
     />
   );

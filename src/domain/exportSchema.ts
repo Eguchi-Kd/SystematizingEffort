@@ -136,6 +136,8 @@ const settingsSchema = z.object({
   showStreak: z.boolean(),
   lastExportAt: z.string().optional(),
   onboarded: z.boolean(),
+  sound: z.boolean().optional(),
+  haptics: z.boolean().optional(),
 });
 
 const commonFields = {
