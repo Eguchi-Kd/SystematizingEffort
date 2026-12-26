@@ -40,14 +40,14 @@ export default function MonthCalendar({
 
   return (
     <div>
-      <h3 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+      <h3 className="mb-2 text-label">
         {year}年{monthNames[month]}
       </h3>
       <div className="grid grid-cols-7 gap-1 text-center text-xs">
         {DAY_HEADERS.map((dh) => (
           <div
             key={dh}
-            className="py-1 font-medium text-gray-400 dark:text-gray-500"
+            className="py-1 font-medium text-text-2"
           >
             {dh}
           </div>
@@ -63,13 +63,12 @@ export default function MonthCalendar({
           const done = log?.done === true;
 
           let cellClass =
-            "relative flex h-8 w-8 items-center justify-center rounded-full mx-auto text-gray-900 dark:text-gray-100";
+            "relative flex h-8 w-8 items-center justify-center rounded-full mx-auto ";
 
           if (scheduled && done) {
-            cellClass += " bg-blue-500 text-white dark:bg-blue-400";
+            cellClass += " bg-primary font-bold text-white";
           } else if (scheduled) {
-            cellClass +=
-              " ring-1 ring-gray-300 dark:ring-gray-600";
+            cellClass += " ring-2 ring-border";
           }
 
           return (
@@ -77,7 +76,7 @@ export default function MonthCalendar({
               <div className={cellClass}>
                 {d.getDate()}
                 {!scheduled && done && (
-                  <span className="absolute bottom-0 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-blue-400" />
+                  <span className="absolute bottom-0 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary" />
                 )}
               </div>
             </div>

@@ -16,33 +16,33 @@ export default function JudgeResult({ judgement }: { judgement: Judgement }) {
   return (
     <div className="space-y-2" data-testid="judge-result">
       <p
-        className="text-lg font-bold text-gray-900 dark:text-gray-100"
+        className="text-h2"
         data-testid="judge-self-image"
       >
         {judgement.configSnapshot.selfImage}
       </p>
       {judgement.reflection ? (
         <p
-          className="text-sm text-gray-800 dark:text-gray-200"
+          className="text-sm"
           data-testid="judge-reflection"
         >
           {judgement.reflection}
         </p>
       ) : null}
       <div data-testid="judge-verdict">
-        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <p className="text-label">
           {VERDICT_LABEL[verdict]}
           {edited ? "(自分で直しました)" : ""}
         </p>
         {judgement.reason ? (
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-caption text-text-2">
             {judgement.reason}
           </p>
         ) : null}
       </div>
       {votes ? (
         <details
-          className="text-xs text-gray-500 dark:text-gray-400"
+          className="text-caption text-text-2"
           data-testid="judge-votes"
         >
           <summary className="cursor-pointer">票の内訳</summary>
@@ -58,14 +58,14 @@ export default function JudgeResult({ judgement }: { judgement: Judgement }) {
       <div className="flex gap-2">
         <button
           onClick={() => void setUserVerdict(judgement.id, "clear", db)}
-          className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+          className="rounded-full border-2 border-border bg-surface-2 px-3 py-1 text-caption"
           aria-pressed={verdict === "clear"}
         >
           できた
         </button>
         <button
           onClick={() => void setUserVerdict(judgement.id, "not_clear", db)}
-          className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+          className="rounded-full border-2 border-border bg-surface-2 px-3 py-1 text-caption"
           aria-pressed={verdict === "not_clear"}
         >
           まだ

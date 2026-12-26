@@ -50,16 +50,16 @@ export default function BridgeUrlSettings() {
 
   return (
     <div>
-      <h2 className="mb-1 font-medium text-gray-900 dark:text-gray-100">
+      <h2 className="mb-1 text-label">
         AI審判(PCのアドレス)
       </h2>
-      <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+      <p className="mb-2 text-caption text-text-2">
         この画面を GitHub Pages から開いている時に、Tailscale 経由で PC
         の AI に確認してもらうためのアドレスです。PC から開いている時は入れなくても使えます。
       </p>
       <label
         htmlFor="bridge-url"
-        className="mb-1 block text-sm text-gray-700 dark:text-gray-300"
+        className="mb-1 block text-sm"
       >
         PCのアドレス
       </label>
@@ -72,10 +72,10 @@ export default function BridgeUrlSettings() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="https://my-pc.tailXXXX.ts.net"
-        className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+        className="field"
       />
       {error && (
-        <p role="alert" className="mt-1 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-1 text-sm text-danger">
           {error}
         </p>
       )}
@@ -95,15 +95,15 @@ export default function BridgeUrlSettings() {
         )}
       </div>
       {check === "checking" && (
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">確かめています…</p>
+        <p className="mt-2 text-sm text-text-2">確かめています…</p>
       )}
       {check === "ok" && (
-        <p className="mt-2 text-sm text-green-700 dark:text-green-400">
+        <p className="mt-2 text-sm text-primary">
           つながりました{model ? `(モデル: ${model})` : ""}
         </p>
       )}
       {check === "ng" && (
-        <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+        <p className="mt-2 text-sm text-danger">
           つながりませんでした。PC の電源、bridge、Tailscale
           が動いているか確かめてください。ブラウザに「ローカルネットワーク上の機器へのアクセス」を聞かれたら、許可してください
         </p>

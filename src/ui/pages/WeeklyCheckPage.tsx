@@ -7,8 +7,11 @@ import { toLocalDate, weekStartOf } from "../../domain/dates";
 import { graduationEligible } from "../../domain/automaticity";
 import { reviewDue } from "../../domain/review";
 import type { WeeklyCheck } from "../../domain/types";
+import Mascot from "../art/Mascot";
 import Button from "../components/Button";
-import Card from "../components/Card";
+import LessonShell from "../components/LessonShell";
+import ScaleInput from "../components/ScaleInput";
+import { useRecorded } from "../feedback/useRecorded";
 
 const AUTO_QUESTIONS = [
   "考えなくても始めている",
@@ -19,6 +22,7 @@ const AUTO_QUESTIONS = [
 
 export default function WeeklyCheckPage() {
   const navigate = useNavigate();
+  const recorded = useRecorded();
   const habits = useLiveQuery(() => db.habits.toArray()) ?? [];
   const logs = useLiveQuery(() => db.logs.toArray()) ?? [];
   const allChecks = useLiveQuery(() => db.weeklyChecks.toArray()) ?? [];
@@ -35,37 +39,45 @@ export default function WeeklyCheckPage() {
       ),
   );
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // この画面で答え終えた習慣。保存すると unchecked から外れるので、位置(添字)では数えない
+  const [answered, setAnswered] = useState<string[]>([]);
+  // 保存した後も「定着済みに移しますか?」が終わるまでは、同じ習慣を指し続ける
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [autoScores, setAutoScores] = useState<(number | null)[]>([
     null,
     null,
     null,
     null,
   ]);
-  const [phase, setPhase] = useState<
-    "auto" | "review" | "decision" | "graduation" | "done"
-  >("auto");
+  const [phase, setPhase] = useState<"auto" | "review" | "graduation">("auto");
+  // 1画面1問。auto は 0〜3 問目、review は 0=役立っているか 1=また選ぶか 2=どうするか
+  const [question, setQuestion] = useState(0);
   const [stillUseful, setStillUseful] = useState<number | null>(null);
   const [wouldChoose, setWouldChoose] = useState<boolean | null>(null);
   const [decision, setDecision] = useState<"continue" | "reduce" | "end" | null>(
     null,
   );
 
-  if (unchecked.length === 0 || currentIndex >= unchecked.length) {
+  const remaining = unchecked.filter((h) => !answered.includes(h.id) && h.id !== pinnedId);
+  const pinned = pinnedId ? activeHabits.find((h) => h.id === pinnedId) : undefined;
+  const current = pinned ?? remaining[0];
+
+  if (!current) {
     return (
-      <div className="flex-1 space-y-4 p-4 pb-20">
-        <h1 className="text-xl font-bold">週次チェック</h1>
-        <p className="py-8 text-center text-gray-500 dark:text-gray-400">
-          今週のチェックは完了しています
-        </p>
-        <Button className="w-full" onClick={() => navigate("/")}>
+      <div className="flex min-h-[80dvh] flex-1 flex-col items-center justify-center gap-6 p-4 pb-24">
+        <h1 className="text-h1">週次チェック</h1>
+        <Mascot pose="sit" size={96} />
+        <p className="text-center text-label text-text-2">今週のチェックは完了しています</p>
+        <Button size="lg" block onClick={() => navigate("/")}>
           ホームに戻る
         </Button>
       </div>
     );
   }
 
-  const habit = unchecked[currentIndex];
+  const habit = current;
+  const position = answered.length + 1;
+  const count = answered.length + 1 + remaining.length - (pinned ? 0 : 1);
   const habitLogs = logs.filter((l) => l.habitId === habit.id);
   const habitChecks = allChecks.filter((c) => c.habitId === habit.id);
   const needsReview = reviewDue(habit, habitChecks, today, settings?.persona);
@@ -84,6 +96,7 @@ export default function WeeklyCheckPage() {
   const handleAutoNext = () => {
     if (needsReview) {
       setPhase("review");
+      setQuestion(0);
     } else {
       submitCheck();
     }
@@ -103,7 +116,9 @@ export default function WeeklyCheckPage() {
       answeredAt: new Date().toISOString(),
     };
 
+    setPinnedId(habit.id);
     await saveWeeklyCheck(check, db);
+    recorded();
 
     if (reviewData?.decision === "end") {
       moveToNext();
@@ -145,157 +160,145 @@ export default function WeeklyCheckPage() {
     setWouldChoose(null);
     setDecision(null);
     setPhase("auto");
-    setCurrentIndex((i) => i + 1);
+    setQuestion(0);
+    setAnswered((prev) => [...prev, habit.id]);
+    setPinnedId(null);
   };
 
+  const lead = (
+    <p className="text-caption text-text-2">
+      週次チェック {position}/{count} 件目 ・ <span className="text-label text-text">{habit.name}</span>
+    </p>
+  );
+  const autoTotal = AUTO_QUESTIONS.length;
+  const total = autoTotal + (needsReview ? 3 : 0);
+
+  if (phase === "graduation") {
+    return (
+      <LessonShell step={total} total={total} title="定着したようです。「定着済み」に移しますか?" onClose={() => navigate("/")} lead={lead}>
+        <Mascot pose="read" size={96} />
+        <div className="mt-auto flex flex-col gap-2">
+          <Button size="lg" block onClick={() => handleGraduate(true)}>
+            定着済みにする
+          </Button>
+          <Button size="lg" block variant="secondary" onClick={() => handleGraduate(false)}>
+            まだ続ける
+          </Button>
+        </div>
+      </LessonShell>
+    );
+  }
+
+  if (phase === "auto") {
+    const lastAuto = question === autoTotal - 1;
+    return (
+      <LessonShell
+        step={question + 1}
+        total={total}
+        title={AUTO_QUESTIONS[question]}
+        onClose={() => navigate("/")}
+        onBack={question > 0 ? () => setQuestion(question - 1) : undefined}
+        lead={lead}
+        primaryLabel={lastAuto ? (needsReview ? "次へ" : "記録する") : "次へ"}
+        primaryDisabled={lastAuto ? !allAutoAnswered : autoScores[question] === null}
+        onPrimary={lastAuto ? handleAutoNext : () => setQuestion(question + 1)}
+      >
+        <p className="text-text-2">この1週間について答えてください</p>
+        <ScaleInput
+          key={`${habit.id}-${question}`}
+          label={AUTO_QUESTIONS[question]}
+          value={autoScores[question]}
+          onChange={(score) => handleAutoScore(question, score)}
+          onAutoAdvance={lastAuto ? undefined : () => setQuestion((q) => Math.min(q + 1, autoTotal - 1))}
+        />
+      </LessonShell>
+    );
+  }
+
+  // review
+  const reviewTitles = [
+    "この習慣は、始めた目的にまだ役立っていますか?",
+    "今ゼロから始めるとしても、この習慣を選びますか?",
+    "これからどうしますか?",
+  ];
+  const lastReview = question === 2;
   return (
-    <div className="flex-1 space-y-4 p-4 pb-20">
-      <h1 className="text-xl font-bold">週次チェック</h1>
-      <p className="text-sm text-gray-500 dark:text-gray-400">
-        {currentIndex + 1}/{unchecked.length} 件目
-      </p>
-
-      <h2 className="text-lg font-medium">{habit.name}</h2>
-
-      {phase === "auto" && (
+    <LessonShell
+      step={autoTotal + question + 1}
+      total={total}
+      title={reviewTitles[question]}
+      onClose={() => navigate("/")}
+      onBack={question > 0 ? () => setQuestion(question - 1) : () => setPhase("auto")}
+      lead={lead}
+      primaryLabel={lastReview ? "記録する" : "次へ"}
+      primaryDisabled={
+        lastReview
+          ? stillUseful === null || wouldChoose === null || decision === null
+          : question === 0
+            ? stillUseful === null
+            : wouldChoose === null
+      }
+      onPrimary={lastReview ? handleDecision : () => setQuestion(question + 1)}
+    >
+      {question === 0 && (
         <>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            この1週間について答えてください
-          </p>
-          {AUTO_QUESTIONS.map((q, qi) => (
-            <Card key={qi}>
-              <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
-                {q}
-              </p>
-              <div className="flex gap-2">
-                {[1, 2, 3, 4, 5].map((score) => (
-                  <button
-                    key={score}
-                    className={`h-10 w-10 rounded-full text-sm font-medium ${
-                      autoScores[qi] === score
-                        ? "bg-blue-500 text-white"
-                        : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
-                    }`}
-                    onClick={() => handleAutoScore(qi, score)}
-                  >
-                    {score}
-                  </button>
-                ))}
-              </div>
-            </Card>
+          <p className="card p-3 text-label">目的: {habit.purpose || "(未入力)"}</p>
+          <ScaleInput
+            label={reviewTitles[0]}
+            value={stillUseful}
+            onChange={setStillUseful}
+            low="役立っていない"
+            high="役立っている"
+            onAutoAdvance={() => setQuestion(1)}
+          />
+        </>
+      )}
+      {question === 1 && (
+        <div role="radiogroup" aria-label={reviewTitles[1]} className="grid grid-cols-2 gap-3">
+          {([
+            [true, "はい"],
+            [false, "いいえ"],
+          ] as const).map(([v, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={wouldChoose === v}
+              onClick={() => setWouldChoose(v)}
+              className={`min-h-20 rounded-2xl border-2 border-b-4 text-h2 ${
+                wouldChoose === v ? "border-primary bg-primary-tint" : "border-border bg-surface"
+              }`}
+            >
+              {label}
+            </button>
           ))}
-
-          <Button
-            className="w-full"
-            disabled={!allAutoAnswered}
-            onClick={handleAutoNext}
-          >
-            {needsReview ? "次へ" : "記録する"}
-          </Button>
-        </>
+        </div>
       )}
-
-      {phase === "review" && (
-        <>
-          <Card>
-            <p className="mb-1 text-sm text-gray-500 dark:text-gray-400">
-              目的: {habit.purpose}
-            </p>
-            <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
-              この習慣は、始めた目的にまだ役立っていますか?
-            </p>
-            <div className="flex gap-2">
-              {[1, 2, 3, 4, 5].map((score) => (
-                <button
-                  key={score}
-                  className={`h-10 w-10 rounded-full text-sm font-medium ${
-                    stillUseful === score
-                      ? "bg-blue-500 text-white"
-                      : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
-                  }`}
-                  onClick={() => setStillUseful(score)}
-                >
-                  {score}
-                </button>
-              ))}
-            </div>
-          </Card>
-
-          <Card>
-            <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
-              今ゼロから始めるとしても、この習慣を選びますか?
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant={wouldChoose === true ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setWouldChoose(true)}
-              >
-                はい
-              </Button>
-              <Button
-                variant={wouldChoose === false ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setWouldChoose(false)}
-              >
-                いいえ
-              </Button>
-            </div>
-          </Card>
-
-          <Card>
-            <div className="flex flex-col gap-2">
-              <Button
-                variant={decision === "continue" ? "primary" : "secondary"}
-                onClick={() => setDecision("continue")}
-              >
-                続ける
-              </Button>
-              <Button
-                variant={decision === "reduce" ? "primary" : "secondary"}
-                onClick={() => setDecision("reduce")}
-              >
-                量を減らす
-              </Button>
-              <Button
-                variant={decision === "end" ? "primary" : "secondary"}
-                onClick={() => setDecision("end")}
-              >
-                やめる
-              </Button>
-              <p className="text-center text-xs text-gray-400 dark:text-gray-500">
-                やめるのも判断です
-              </p>
-            </div>
-          </Card>
-
-          <Button
-            className="w-full"
-            disabled={
-              stillUseful === null || wouldChoose === null || decision === null
-            }
-            onClick={handleDecision}
-          >
-            記録する
-          </Button>
-        </>
+      {question === 2 && (
+        // 続ける・減らす・やめるは同じ見た目で並べる(やめるのも正当な選択肢)
+        <div role="radiogroup" aria-label={reviewTitles[2]} className="flex flex-col gap-2">
+          {([
+            ["continue", "続ける"],
+            ["reduce", "量を減らす"],
+            ["end", "やめる"],
+          ] as const).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={decision === v}
+              onClick={() => setDecision(v)}
+              className={`min-h-14 rounded-2xl border-2 border-b-4 text-label ${
+                decision === v ? "border-primary bg-primary-tint" : "border-border bg-surface"
+              }`}
+            >
+              {decision === v && <span aria-hidden="true">✓ </span>}
+              {label}
+            </button>
+          ))}
+          <p className="text-center text-caption text-text-2">やめるのも判断です</p>
+        </div>
       )}
-
-      {phase === "graduation" && (
-        <Card>
-          <p className="mb-4 text-sm text-gray-700 dark:text-gray-300">
-            定着したようです。「定着済み」に移しますか?
-          </p>
-          <div className="flex gap-2">
-            <Button onClick={() => handleGraduate(true)}>
-              定着済みにする
-            </Button>
-            <Button variant="secondary" onClick={() => handleGraduate(false)}>
-              まだ続ける
-            </Button>
-          </div>
-        </Card>
-      )}
-    </div>
+    </LessonShell>
   );
 }

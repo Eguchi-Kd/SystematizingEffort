@@ -7,9 +7,9 @@ import {
 import type { JudgeConfig } from "../../domain/types";
 
 const inputClass =
-  "w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100";
+  "field";
 const labelClass =
-  "mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300";
+  "mb-1 block text-label";
 
 export default function JudgeSettings({
   value,
@@ -30,11 +30,11 @@ export default function JudgeSettings({
 
   return (
     <div
-      className="border-t border-gray-200 pt-4 dark:border-gray-700"
+      className="border-t-2 border-border pt-4"
       data-testid="judge-settings"
     >
       <label className="flex items-center justify-between">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <span className="text-label">
           AIに確認してもらう
         </span>
         <input
@@ -57,7 +57,7 @@ export default function JudgeSettings({
         <div className="mt-3 space-y-4">
           <fieldset>
             <legend className={labelClass}>証拠の種類</legend>
-            <div className="flex gap-4 text-sm text-gray-700 dark:text-gray-300">
+            <div className="flex gap-4 text-sm">
               <label className="flex items-center gap-1">
                 <input
                   type="radio"
@@ -90,10 +90,10 @@ export default function JudgeSettings({
               rows={2}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-caption text-text-2">
               見て確かめられる形で書きます。良い例「床に物が落ちていない」、悪い例「部屋がきれい」
             </p>
-            <p className="text-right text-xs text-gray-500">
+            <p className="text-right text-caption text-text-2">
               {countChars(config.criterion)}/200
             </p>
           </div>
@@ -109,16 +109,16 @@ export default function JudgeSettings({
               onChange={(e) => set({ selfImage: e.target.value })}
               className={inputClass}
             />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-caption text-text-2">
               例「部屋をすぐ使える状態に保てる人」
             </p>
-            <p className="text-right text-xs text-gray-500">
+            <p className="text-right text-caption text-text-2">
               {countChars(config.selfImage)}/100
             </p>
           </div>
 
           <details>
-            <summary className="cursor-pointer text-sm text-gray-600 dark:text-gray-400">
+            <summary className="cursor-pointer text-sm text-text-2">
               詳細設定
             </summary>
             <div className="mt-2 space-y-3">
@@ -162,7 +162,7 @@ export default function JudgeSettings({
                   <option value={5}>5回</option>
                 </select>
                 {config.temperature === 0 && (
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-1 text-caption text-text-2">
                     {TEMPERATURE_ZERO_NOTE}
                   </p>
                 )}

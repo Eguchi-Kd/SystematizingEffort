@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { db } from "../../db/db";
 import type { Persona } from "../../domain/types";
+import Mascot from "../art/Mascot";
 import Button from "../components/Button";
-import Card from "../components/Card";
+import LessonShell from "../components/LessonShell";
+import ScaleInput from "../components/ScaleInput";
 
 const QUESTIONS: { text: string; persona: Persona }[] = [
   {
@@ -80,45 +82,56 @@ export default function OnboardingPage() {
   };
 
   const allAnswered = scores.every((s) => s !== null);
+  // 0 は案内の画面。1〜5 が問い。答えると少し後に次の問いへ進む
+  const [step, setStep] = useState(0);
+  const total = QUESTIONS.length;
 
+  if (step === 0) {
+    return (
+      <main className="flex min-h-dvh flex-col justify-between bg-bg p-4">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+          <Mascot pose="wave" size={128} />
+          <h1 className="text-h1">はじめに5問だけ答えてください</h1>
+          <p className="text-text-2">答えに合わせて、習慣のつくり方の案内が少し変わります。あとから設定でやり直せます</p>
+        </div>
+        <div className="bottom-actions flex flex-col gap-2">
+          <Button size="lg" block onClick={() => setStep(1)}>
+            始める
+          </Button>
+          <Button size="lg" block variant="ghost" onClick={handleSkip}>
+            スキップ
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
+  const qi = step - 1;
+  const isLast = step === total;
   return (
-    <div className="flex-1 space-y-4 p-4 pb-20">
-      <h1 className="text-xl font-bold">タイプ診断</h1>
-      <p className="text-sm text-gray-600 dark:text-gray-400">
-        以下の文にどのくらい当てはまりますか?（1=当てはまらない〜5=とても当てはまる）
-      </p>
-
-      {QUESTIONS.map((q, qi) => (
-        <Card key={qi}>
-          <p className="mb-2 text-sm text-gray-700 dark:text-gray-300">
-            {q.text}
-          </p>
-          <div className="flex gap-2">
-            {[1, 2, 3, 4, 5].map((score) => (
-              <button
-                key={score}
-                className={`h-10 w-10 rounded-full text-sm font-medium ${
-                  scores[qi] === score
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
-                }`}
-                onClick={() => handleScore(qi, score)}
-              >
-                {score}
-              </button>
-            ))}
-          </div>
-        </Card>
-      ))}
-
-      <div className="flex gap-2">
-        <Button className="flex-1" disabled={!allAnswered} onClick={handleSubmit}>
-          診断する
-        </Button>
+    <LessonShell
+      step={step}
+      total={total}
+      title={QUESTIONS[qi].text}
+      onClose={handleSkip}
+      onBack={() => setStep(step - 1)}
+      primaryLabel={isLast ? "診断する" : "次へ"}
+      primaryDisabled={isLast ? !allAnswered : scores[qi] === null}
+      onPrimary={isLast ? handleSubmit : () => setStep(step + 1)}
+      footer={
         <Button variant="ghost" onClick={handleSkip}>
           スキップ
         </Button>
-      </div>
-    </div>
+      }
+    >
+      <p className="text-text-2">どのくらい当てはまりますか?</p>
+      <ScaleInput
+        key={qi}
+        label={QUESTIONS[qi].text}
+        value={scores[qi]}
+        onChange={(score) => handleScore(qi, score)}
+        onAutoAdvance={isLast ? undefined : () => setStep((s) => Math.min(s + 1, total))}
+      />
+    </LessonShell>
   );
 }

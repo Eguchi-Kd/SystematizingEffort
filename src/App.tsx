@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db/db";
 import { initializeApp } from "./db/init";
 import { BridgeProvider } from "./judge/BridgeProvider";
 import BottomNav from "./ui/components/BottomNav";
+import { RecordedProvider } from "./ui/feedback/RecordedProvider";
 import HabitDetailPage from "./ui/pages/HabitDetailPage";
 import HabitEditPage from "./ui/pages/HabitEditPage";
 import HabitNewPage from "./ui/pages/HabitNewPage";
@@ -14,6 +15,15 @@ import OnboardingPage from "./ui/pages/OnboardingPage";
 import ReviewPage from "./ui/pages/ReviewPage";
 import SettingsPage from "./ui/pages/SettingsPage";
 import WeeklyCheckPage from "./ui/pages/WeeklyCheckPage";
+
+// レッスン形式(1画面1問、下に固定の主ボタン)の画面。下部タブがボタンを隠すので出さない
+const LESSON_PATHS = ["/habits/new", "/weekly", "/onboarding"];
+
+function NavUnlessLesson() {
+  const { pathname } = useLocation();
+  if (LESSON_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
+  return <BottomNav />;
+}
 
 export default function App() {
   useEffect(() => {
@@ -30,8 +40,9 @@ export default function App() {
 
   return (
     <BridgeProvider>
+      <RecordedProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <div className="mx-auto min-h-screen max-w-lg pb-16">
+        <div className="mx-auto min-h-dvh max-w-lg pb-16">
           <Routes>
             {needsOnboarding ? (
               <>
@@ -55,9 +66,10 @@ export default function App() {
               </>
             )}
           </Routes>
-          {!needsOnboarding && <BottomNav />}
+          {!needsOnboarding && <NavUnlessLesson />}
         </div>
       </BrowserRouter>
+      </RecordedProvider>
     </BridgeProvider>
   );
 }

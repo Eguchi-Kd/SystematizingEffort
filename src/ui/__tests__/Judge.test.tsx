@@ -88,7 +88,8 @@ describe("JudgeResult (8.3)", () => {
       e.getAttribute("data-testid"),
     );
     expect(ids).toEqual(["judge-self-image", "judge-reflection", "judge-verdict", "judge-votes"]);
-    expect(screen.getByTestId("judge-self-image").className).toContain("text-lg");
+    // なりたい自分は判定の結果の中で一番大きく出す(デザインの見出し2 = 20px 太字)
+    expect(screen.getByTestId("judge-self-image").className).toContain("text-h2");
     expect(screen.getByTestId("judge-votes").tagName).toBe("DETAILS");
   });
 

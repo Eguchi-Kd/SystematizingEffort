@@ -27,11 +27,11 @@ export default function ReviewPage() {
   const tagMap = new Map(reasonTags.map((t) => [t.id, t.label]));
 
   return (
-    <div className="flex-1 space-y-4 p-4 pb-20">
-      <h1 className="text-xl font-bold">振り返り</h1>
+    <div className="flex-1 space-y-4 p-4 pb-24">
+      <h1 className="text-h1">振り返り</h1>
 
       {activeHabits.length === 0 && (
-        <p className="py-8 text-center text-gray-500 dark:text-gray-400">
+        <p className="py-8 text-center text-text-2">
           実行中の習慣がありません
         </p>
       )}
@@ -65,23 +65,23 @@ export default function ReviewPage() {
 
         return (
           <Card key={habit.id}>
-            <h2 className="mb-2 font-medium text-gray-900 dark:text-gray-100">
+            <h2 className="mb-2 text-label">
               {habit.name}
             </h2>
             <div className="mb-3 flex gap-6 text-sm">
               <div>
-                <span className="text-gray-500 dark:text-gray-400">
+                <span className="text-text-2">
                   今週
                 </span>
-                <span className="ml-2 font-medium text-gray-900 dark:text-gray-100">
+                <span className="ml-2 text-label">
                   {thisWeekDone}/{thisWeekScheduled.length}
                 </span>
               </div>
               <div>
-                <span className="text-gray-500 dark:text-gray-400">
+                <span className="text-text-2">
                   先週
                 </span>
-                <span className="ml-2 font-medium text-gray-900 dark:text-gray-100">
+                <span className="ml-2 text-label">
                   {lastWeekDone}/{lastWeekScheduled.length}
                 </span>
               </div>
@@ -89,7 +89,7 @@ export default function ReviewPage() {
 
             {patterns.length > 0 && (
               <div className="mb-3">
-                <h3 className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <h3 className="mb-1 text-label">
                   傾向
                 </h3>
                 {patterns.map((p) => (
@@ -104,21 +104,21 @@ export default function ReviewPage() {
             )}
 
             {patterns.length === 0 && (
-              <p className="mb-3 text-xs text-gray-400 dark:text-gray-500">
+              <p className="mb-3 text-caption text-text-2">
                 まだ傾向を出せるだけのデータがありません
               </p>
             )}
 
             {reasons.length > 0 && (
               <div className="mb-3">
-                <h3 className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <h3 className="mb-1 text-label">
                   理由の内訳
                 </h3>
                 <div className="space-y-1">
                   {reasons.map((r) => (
                     <div
                       key={r.tagId}
-                      className="flex justify-between text-sm text-gray-600 dark:text-gray-400"
+                      className="flex justify-between text-sm text-text-2"
                     >
                       <span>{tagMap.get(r.tagId) ?? r.tagId}</span>
                       <span>{r.count}回</span>
@@ -130,13 +130,13 @@ export default function ReviewPage() {
 
             {habitCMs.length > 0 && (
               <div>
-                <h3 className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <h3 className="mb-1 text-label">
                   登録した対策
                 </h3>
                 {habitCMs.map((cm) => (
                   <div
                     key={cm.id}
-                    className="text-sm text-gray-600 dark:text-gray-400"
+                    className="text-sm text-text-2"
                   >
                     {cm.conditionLabel}: {cm.action}
                   </div>
@@ -187,14 +187,14 @@ function PatternRow({
 
   return (
     <div className="mb-2">
-      <p className="text-sm text-gray-600 dark:text-gray-400">
+      <p className="text-sm text-text-2">
         {pattern.label}は {pattern.n}回中
         {Math.round(pattern.rate * pattern.n)}回 (全体{" "}
         {Math.round(pattern.overallRate * 100)}%)
       </p>
       {!hasCM && !showForm && (
         <button
-          className="mt-1 text-xs text-blue-600 dark:text-blue-400"
+          className="mt-1 text-xs text-primary"
           onClick={() => setShowForm(true)}
         >
           この条件への対策を登録
@@ -208,7 +208,7 @@ function PatternRow({
             value={action}
             onChange={(e) => setAction(e.target.value)}
             placeholder="対策を入力（80文字以内）"
-            className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+            className="field flex-1"
           />
           <Button size="sm" onClick={handleSave}>
             保存

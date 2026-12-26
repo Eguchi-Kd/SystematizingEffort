@@ -7,6 +7,7 @@ import type { ReasonTag } from "../../domain/types";
 import Button from "../components/Button";
 import BridgeUrlSettings from "../components/BridgeUrlSettings";
 import Card from "../components/Card";
+import Toggle from "../components/Toggle";
 
 const PERSONA_LABELS: Record<string, string> = {
   regret: "後悔タイプ",
@@ -39,7 +40,7 @@ function TagEditor({ tag }: { tag: ReasonTag }) {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           maxLength={12}
-          className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+          className="field flex-1"
           autoFocus
         />
         <Button size="sm" onClick={handleSave}>
@@ -55,7 +56,7 @@ function TagEditor({ tag }: { tag: ReasonTag }) {
   return (
     <div className="flex items-center justify-between">
       <span
-        className={`text-sm ${tag.archived ? "text-gray-400 line-through dark:text-gray-500" : "text-gray-900 dark:text-gray-100"}`}
+        className={`text-label ${tag.archived ? "text-text-2 line-through" : ""}`}
       >
         {tag.label}
       </span>
@@ -85,6 +86,16 @@ export default function SettingsPage() {
     await db.settings.update("singleton", {
       showStreak: !settings.showStreak,
     });
+  };
+
+  const handleSoundToggle = async () => {
+    if (!settings) return;
+    await db.settings.update("singleton", { sound: settings.sound === false });
+  };
+
+  const handleHapticsToggle = async () => {
+    if (!settings) return;
+    await db.settings.update("singleton", { haptics: settings.haptics === false });
   };
 
   const handleExport = async () => {
@@ -144,33 +155,26 @@ export default function SettingsPage() {
   if (!settings) return null;
 
   return (
-    <div className="flex-1 space-y-4 p-4 pb-20">
-      <h1 className="text-xl font-bold">設定</h1>
+    <div className="flex-1 space-y-4 p-4 pb-24">
+      <h1 className="text-h1">設定</h1>
 
-      <Card>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-            連続日数を表示
-          </span>
-          <button
-            role="switch"
-            aria-checked={settings.showStreak}
-            onClick={handleStreakToggle}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-              settings.showStreak ? "bg-blue-600" : "bg-gray-300 dark:bg-gray-600"
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                settings.showStreak ? "translate-x-6" : "translate-x-1"
-              }`}
-            />
-          </button>
-        </div>
+      <Card className="space-y-1">
+        <Toggle label="連続日数を表示" checked={settings.showStreak} onChange={handleStreakToggle} />
+        <Toggle
+          label="記録した時の音"
+          checked={settings.sound !== false}
+          onChange={handleSoundToggle}
+        />
+        <Toggle
+          label="記録した時の振動"
+          description="Android だけ。iPhone と iPad は振動しません"
+          checked={settings.haptics !== false}
+          onChange={handleHapticsToggle}
+        />
       </Card>
 
       <Card>
-        <h2 className="mb-3 text-sm font-medium text-gray-900 dark:text-gray-100">
+        <h2 className="mb-3 text-h2">
           理由タグ
         </h2>
         <div className="space-y-2">
@@ -185,7 +189,7 @@ export default function SettingsPage() {
             onChange={(e) => setNewTag(e.target.value)}
             placeholder="新しいタグ"
             maxLength={12}
-            className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field flex-1"
           />
           <Button
             size="sm"
@@ -202,7 +206,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <h2 className="mb-3 text-sm font-medium text-gray-900 dark:text-gray-100">
+        <h2 className="mb-3 text-h2">
           データ管理
         </h2>
         <div className="space-y-2">
@@ -230,12 +234,12 @@ export default function SettingsPage() {
             className="hidden"
           />
           {importSuccess && (
-            <p className="text-sm text-green-600 dark:text-green-400">
+            <p role="status" className="text-label text-primary">
               インポートが完了しました
             </p>
           )}
           {importError && (
-            <p className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-label text-danger">
               エラー: {importError}
             </p>
           )}
@@ -243,29 +247,29 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <h2 className="mb-3 text-sm font-medium text-gray-900 dark:text-gray-100">
+        <h2 className="mb-3 text-h2">
           ストレージ
         </h2>
         <Button variant="secondary" size="sm" onClick={checkStorage}>
           永続化の状態を確認
         </Button>
         {storageStatus !== null && (
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-2 text-caption text-text-2">
             {storageStatus ? "永続化されています" : "永続化されていません"}
           </p>
         )}
       </Card>
 
       <Card>
-        <h2 className="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+        <h2 className="mb-2 text-h2">
           タイプ診断
         </h2>
         {settings.persona ? (
-          <p className="mb-2 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mb-2 text-caption text-text-2">
             現在のタイプ: {PERSONA_LABELS[settings.persona] ?? settings.persona}
           </p>
         ) : (
-          <p className="mb-2 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mb-2 text-caption text-text-2">
             未診断
           </p>
         )}
@@ -277,7 +281,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <p className="text-xs text-gray-400 dark:text-gray-500">
+        <p className="text-caption text-text-2">
           努力の仕組み化 v0.1.0
         </p>
       </Card>

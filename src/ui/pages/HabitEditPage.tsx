@@ -22,8 +22,8 @@ export default function HabitEditPage() {
 
   if (!form) {
     return (
-      <div className="p-4 pb-20">
-        <p className="text-gray-500">読み込み中...</p>
+      <div className="p-4 pb-24">
+        <p className="text-text-2">読み込み中...</p>
       </div>
     );
   }
@@ -62,21 +62,21 @@ export default function HabitEditPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col p-4 pb-20">
+    <div className="flex min-h-screen flex-col p-4 pb-24">
       <div className="mb-4 flex items-center justify-between">
         <button
           onClick={() => navigate(-1)}
-          className="text-blue-600 dark:text-blue-400"
+          className="text-primary"
         >
           戻る
         </button>
-        <h1 className="text-lg font-bold">習慣を編集</h1>
+        <h1 className="text-h1">習慣を編集</h1>
         <div className="w-10" />
       </div>
 
       <div className="space-y-4">
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             行動名
           </label>
           <input
@@ -84,26 +84,26 @@ export default function HabitEditPage() {
             value={form.name}
             onChange={(e) => set("name", e.target.value)}
             maxLength={40}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         {form.kind === "replace" && (
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="mb-1 block text-label">
               やめたいこと
             </label>
             <input
               type="text"
               value={form.replacesText ?? ""}
               onChange={(e) => set("replacesText", e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+              className="field"
             />
           </div>
         )}
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             目的
           </label>
           <input
@@ -111,13 +111,13 @@ export default function HabitEditPage() {
             value={form.purpose}
             onChange={(e) => set("purpose", e.target.value)}
             maxLength={200}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div className="flex gap-3">
           <div className="flex-1">
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="mb-1 block text-label">
               単位
             </label>
             <input
@@ -125,11 +125,11 @@ export default function HabitEditPage() {
               value={form.unit}
               onChange={(e) => set("unit", e.target.value)}
               maxLength={10}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+              className="field"
             />
           </div>
           <div className="flex-1">
-            <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="mb-1 block text-label">
               1回の量
             </label>
             <input
@@ -137,13 +137,13 @@ export default function HabitEditPage() {
               value={form.amount}
               onChange={(e) => set("amount", Number(e.target.value) || 0)}
               min="1"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+              className="field"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             絶対にできる量
           </label>
           <input
@@ -151,12 +151,12 @@ export default function HabitEditPage() {
             value={form.minAmount}
             onChange={(e) => set("minAmount", Number(e.target.value) || 0)}
             min="1"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-label">
             曜日
           </label>
           <div className="flex gap-1">
@@ -164,10 +164,10 @@ export default function HabitEditPage() {
               <button
                 key={i}
                 onClick={() => toggleDay(i)}
-                className={`flex-1 rounded-lg py-2 text-sm font-medium ${
+                className={`min-h-12 flex-1 rounded-2xl border-2 border-b-4 text-label ${
                   form.schedule.days.includes(i)
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                    ? "border-primary-edge bg-primary text-white"
+                    : "border-border bg-surface"
                 }`}
                 aria-pressed={form.schedule.days.includes(i)}
                 aria-label={`${label}曜日`}
@@ -179,7 +179,7 @@ export default function HabitEditPage() {
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             時刻
           </label>
           <input
@@ -198,12 +198,12 @@ export default function HabitEditPage() {
                   : prev,
               )
             }
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             きっかけ行動
           </label>
           <input
@@ -222,12 +222,12 @@ export default function HabitEditPage() {
                   : prev,
               )
             }
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             場所
           </label>
           <input
@@ -235,12 +235,12 @@ export default function HabitEditPage() {
             value={form.place}
             onChange={(e) => set("place", e.target.value)}
             maxLength={40}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             やり方
           </label>
           <input
@@ -248,31 +248,31 @@ export default function HabitEditPage() {
             value={form.how}
             onChange={(e) => set("how", e.target.value)}
             maxLength={80}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             環境設計メモ
           </label>
           <input
             type="text"
             value={form.commitmentNote ?? ""}
             onChange={(e) => set("commitmentNote", e.target.value || undefined)}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-1 block text-label">
             楽しくする工夫
           </label>
           <input
             type="text"
             value={form.funNote ?? ""}
             onChange={(e) => set("funNote", e.target.value || undefined)}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            className="field"
           />
         </div>
 
@@ -290,7 +290,7 @@ export default function HabitEditPage() {
           保存する
         </Button>
 
-        <div className="border-t border-gray-200 pt-4 dark:border-gray-700">
+        <div className="border-t-2 border-border pt-4">
           {form.status === "active" ? (
             <div className="space-y-2">
               <Button

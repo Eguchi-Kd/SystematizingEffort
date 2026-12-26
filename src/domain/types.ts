@@ -86,6 +86,10 @@ export interface Settings {
   showStreak: boolean;
   lastExportAt?: string;
   onboarded: boolean;
+  /** 記録した時の音。未設定はオン */
+  sound?: boolean;
+  /** 記録した時の振動。未設定はオン */
+  haptics?: boolean;
 }
 
 // ---- AI審判(JUDGE_SPEC 3.1, 3.2) ----
