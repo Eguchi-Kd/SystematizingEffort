@@ -139,6 +139,25 @@ export async function getJudgement(
     : { kind: "unreachable" };
 }
 
+/**
+ * 結果を受け取ったことを bridge に伝え、PC に残る結果を消してもらう。
+ * 失敗しても困らない(PC の分は30日で消える)ので、結果を返すだけで例外は投げない
+ */
+export async function acknowledgeJudgement(
+  id: string,
+  fetchFn: FetchFn = fetch,
+): Promise<boolean> {
+  try {
+    const res = await fetchFn(`${apiBase}/judgements/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 export type Evidence =
   { kind: "photo"; image: Blob } | { kind: "text"; text: string };
 

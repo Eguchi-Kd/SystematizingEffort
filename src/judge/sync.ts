@@ -4,6 +4,7 @@ import { applyJudgement } from "../db/repo";
 import { toLocalDate } from "../domain/dates";
 import type { Habit, Judgement, VoteCounts } from "../domain/types";
 import {
+  acknowledgeJudgement,
   type Evidence,
   type FetchFn,
   getJudgement,
@@ -112,6 +113,7 @@ async function applyServerJob(
   judgement: Judgement,
   job: ServerJob,
   db: AppDatabase,
+  fetchFn?: FetchFn,
 ): Promise<void> {
   if (job.status === "done" && job.result) {
     await db.judgements.update(judgement.id, {
@@ -130,6 +132,11 @@ async function applyServerJob(
     });
   } else if (job.status !== judgement.status) {
     await db.judgements.update(judgement.id, { status: job.status });
+  }
+  // 終わった結果をこの端末に保存できたら、PC の分を消してもらう(PC に結果を残さないため)。
+  // 保存の後に呼ぶ。保存に失敗した時に、PC の結果だけ消えるのを防ぐ
+  if (job.status === "done" || job.status === "error") {
+    await acknowledgeJudgement(judgement.id, fetchFn);
   }
 }
 
@@ -165,7 +172,7 @@ export async function syncPending(
       });
       continue;
     }
-    await applyServerJob(judgement, got.job, db);
+    await applyServerJob(judgement, got.job, db, deps.fetchFn);
   }
   return outcome;
 }

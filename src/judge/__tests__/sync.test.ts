@@ -331,6 +331,56 @@ describe("syncPending (8.5)", () => {
     expect((await db.judgements.get(id))?.status).toBe("queued");
   });
 
+  it("結果を保存した後、PCに受け取ったことを伝えて(DELETE)、PCの結果を消してもらう", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : json(200, {
+            id,
+            status: "done",
+            result: { verdict: "clear", reason: "r", reflection: "", votes: [{ verdict: "clear" }], elapsedMs: 1 },
+          }),
+    );
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    const deletes = f.calls.filter((c) => c.init?.method === "DELETE");
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]!.url).toContain(`/judgements/${id}`);
+    expect((await db.judgements.get(id))?.status).toBe("done");
+  });
+
+  it("失敗で終わった結果も、受け取ったら消してもらう", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : json(200, { id, status: "error", errorCode: "timeout" }),
+    );
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    expect(f.calls.filter((c) => c.init?.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("まだ終わっていなければ消してもらわない", async () => {
+    const id = await queued();
+    const f = fakeFetch(() => json(200, { id, status: "running" }));
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    expect(f.calls.filter((c) => c.init?.method === "DELETE")).toHaveLength(0);
+  });
+
+  it("消してもらうのに失敗しても、受け取った結果はそのまま残る(PCの分は30日で消える)", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) => {
+      if (init?.method === "DELETE") throw new TypeError("Failed to fetch");
+      return json(200, {
+        id,
+        status: "done",
+        result: { verdict: "clear", reason: "r", reflection: "", votes: [{ verdict: "clear" }], elapsedMs: 1 },
+      });
+    });
+    expect(await syncPending({ includeSending: false }, { db, fetchFn: f.fn })).toBe("ok");
+    expect(await db.judgements.get(id)).toMatchObject({ status: "done", appliedVerdict: "clear" });
+  });
+
   it("error が届いたら code を残す", async () => {
     const id = await queued();
     const f = fakeFetch(() =>
