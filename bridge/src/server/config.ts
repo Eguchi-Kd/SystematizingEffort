@@ -11,6 +11,11 @@ export interface BridgeConfig {
   model: string;
   /** Host と Origin で許可する Tailscale のホスト名(例: my-pc.example.ts.net)。なければ空 */
   tailscaleHosts: string[];
+  /**
+   * 画面を別のサイト(GitHub Pages など)に置いて使う時に、/api の呼び出しを許すサイトの起点。
+   * 例: https://me.github.io。なければ空(bridge から開いた画面だけが使える)
+   */
+  webOrigins: string[];
   /** 状態と写真を置くフォルダ */
   dataDir: string;
   /** 既存アプリのビルド結果(dist)。/SystematizingEffort/ で配信する */
@@ -32,6 +37,7 @@ const fileSchema = z
     ollamaBaseUrl: z.string().optional(),
     model: z.string().trim().min(1).max(100).optional(),
     tailscaleHosts: z.array(z.string().trim().toLowerCase().min(1).max(253)).optional(),
+    webOrigins: z.array(z.string().max(300)).optional(),
     dataDir: z.string().min(1).optional(),
     distDir: z.string().min(1).optional(),
   })
@@ -55,6 +61,24 @@ export function checkOllamaBaseUrl(value: string): string {
   }
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
     throw new ConfigError("ollamaBaseUrl にはパスを付けないでください(例: http://127.0.0.1:11434)");
+  }
+  return url.origin;
+}
+
+/** 呼び出しを許すサイトの起点を確かめる。https で、パスや利用者名がないこと。違えば ConfigError */
+export function checkWebOrigin(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError(`webOrigins に URL でない値があります: ${value}`);
+  }
+  if (url.protocol !== "https:") throw new ConfigError(`webOrigins は https だけ使えます: ${value}`);
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "" || (url.pathname !== "/" && url.pathname !== "")) {
+    throw new ConfigError(`webOrigins にはパスを付けないでください(例: https://me.github.io): ${value}`);
+  }
+  if (value.replace(/\/$/, "").toLowerCase() !== url.origin) {
+    throw new ConfigError(`webOrigins はサイトの起点だけを書いてください(例: https://me.github.io): ${value}`);
   }
   return url.origin;
 }
@@ -83,6 +107,7 @@ export function loadConfig(baseDir: string, file = path.join(baseDir, "config.lo
     ollamaBaseUrl: checkOllamaBaseUrl(c.ollamaBaseUrl ?? "http://127.0.0.1:11434"),
     model: c.model ?? "qwen3.5:9b",
     tailscaleHosts: c.tailscaleHosts ?? [],
+    webOrigins: (c.webOrigins ?? []).map(checkWebOrigin),
     dataDir: path.resolve(baseDir, c.dataDir ?? "data"),
     distDir: path.resolve(baseDir, c.distDir ?? "../dist"),
   };

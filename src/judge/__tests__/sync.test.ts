@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../../db/db";
 import { addDays, toLocalDate } from "../../domain/dates";
 import type { Habit, JudgeConfig } from "../../domain/types";
-import { fetchHealth, type FetchFn } from "../api";
+import { currentApiBase, fetchHealth, findBridge, resetApiBaseForTest, type FetchFn } from "../api";
 import {
   canResend,
   clearUnsentForTest,
@@ -71,6 +71,7 @@ beforeEach(async () => {
   db = new AppDatabase(`test-${crypto.randomUUID()}`);
   await db.habits.add(habit);
   clearUnsentForTest();
+  resetApiBaseForTest();
 });
 afterEach(async () => {
   await db.delete();
@@ -106,6 +107,72 @@ describe("fetchHealth (8.5)", () => {
       await fetchHealth(fakeFetch(() => json(200, { ok: true })).fn),
     ).toBeUndefined();
     expect(await fetchHealth(unreachable)).toBeUndefined();
+  });
+});
+
+describe("findBridge (GitHub Pages から PC の bridge を使う)", () => {
+  const healthBody = {
+    service: "effort-system-bridge",
+    ollama: "ok",
+    model: "m",
+    modelAvailable: true,
+  };
+  const REMOTE = "https://my-pc.tail1234.ts.net";
+
+  it("画面と同じ場所に bridge があれば、そちらを使う(設定したアドレスは見ない)", async () => {
+    const f = fakeFetch(() => json(200, healthBody));
+    expect(await findBridge(f.fn, REMOTE)).toMatchObject({ ollama: "ok" });
+    expect(f.calls.map((c) => c.url)).toEqual(["/api/health"]);
+    expect(currentApiBase()).toBe("/api");
+  });
+
+  it("同じ場所になければ、設定したアドレスの bridge を使い、以後の送り先もそこにする", async () => {
+    const f = fakeFetch((url) =>
+      url.startsWith(REMOTE)
+        ? json(200, healthBody)
+        : new Response("<!doctype html>", { status: 404 }),
+    );
+    expect(await findBridge(f.fn, REMOTE)).toMatchObject({ ollama: "ok" });
+    expect(f.calls.map((c) => c.url)).toEqual(["/api/health", `${REMOTE}/api/health`]);
+    expect(currentApiBase()).toBe(`${REMOTE}/api`);
+
+    const post = fakeFetch(() => json(202, { id: "x", status: "queued" }));
+    await submit(habit, { kind: "text", text: "片付けた" }, { db, fetchFn: post.fn });
+    expect(post.calls[0]?.url).toBe(`${REMOTE}/api/judgements`);
+  });
+
+  it("同じ場所が bridge でない(HTML が返る)と分かったら、次からは同じ場所を確かめない", async () => {
+    const f = fakeFetch((url) =>
+      url.startsWith(REMOTE)
+        ? json(200, healthBody)
+        : new Response("<!doctype html>", { status: 404 }),
+    );
+    await findBridge(f.fn, REMOTE);
+    await findBridge(f.fn, REMOTE);
+    expect(f.calls.map((c) => c.url)).toEqual([
+      "/api/health",
+      `${REMOTE}/api/health`,
+      `${REMOTE}/api/health`,
+    ]);
+  });
+
+  it("同じ場所につながらなかっただけなら、次もまた同じ場所を確かめる(PCが後から動き出した時のため)", async () => {
+    let calls = 0;
+    const f = fakeFetch(() => {
+      calls++;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      return json(200, healthBody);
+    });
+    expect(await findBridge(f.fn, undefined)).toBeUndefined();
+    expect(await findBridge(f.fn, undefined)).toMatchObject({ ollama: "ok" });
+    expect(f.calls.map((c) => c.url)).toEqual(["/api/health", "/api/health"]);
+  });
+
+  it("どちらにもなければ undefined。アドレスを設定していなければ、同じ場所だけを確かめる", async () => {
+    const html = fakeFetch(() => new Response("<!doctype html>", { status: 404 }));
+    expect(await findBridge(html.fn, undefined)).toBeUndefined();
+    expect(html.calls.map((c) => c.url)).toEqual(["/api/health"]);
+    expect(await findBridge(unreachable, REMOTE)).toBeUndefined();
   });
 });
 

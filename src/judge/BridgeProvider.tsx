@@ -1,8 +1,9 @@
 // bridge の有無と、未完了の判定の状態の取得(JUDGE_SPEC 8.5)
 import { useEffect, useState, type ReactNode } from "react";
 import { db } from "../db/db";
-import { fetchHealth } from "./api";
+import { findBridge } from "./api";
 import { BridgeContext, type BridgeState } from "./bridgeContext";
+import { BRIDGE_URL_CHANGED, getBridgeUrl } from "./bridgeUrl";
 import { syncPending } from "./sync";
 
 /** 画面が表示されている間に状態を確かめる間隔 */
@@ -19,7 +20,7 @@ export function BridgeProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setInterval> | undefined;
 
     const check = async (includeSending: boolean) => {
-      const health = await fetchHealth();
+      const health = await findBridge(fetch, getBridgeUrl());
       if (cancelled) return;
       if (!health) {
         setState({ health: undefined, unreachable: true });
@@ -63,10 +64,14 @@ export function BridgeProvider({ children }: { children: ReactNode }) {
     void check(true);
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", onVisibility);
+    // 設定画面で PC のアドレスを変えたら、すぐ確かめ直す
+    const onUrlChanged = () => void check(true);
+    window.addEventListener(BRIDGE_URL_CHANGED, onUrlChanged);
     return () => {
       cancelled = true;
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(BRIDGE_URL_CHANGED, onUrlChanged);
     };
   }, []);
 

@@ -20,6 +20,7 @@ describe("loadConfig (6.2)", () => {
       ollamaBaseUrl: "http://127.0.0.1:11434",
       model: "qwen3.5:9b",
       tailscaleHosts: [],
+      webOrigins: [],
       dataDir: path.join(dir, "data"),
       distDir: path.resolve(dir, "../dist"),
     });
@@ -32,6 +33,19 @@ describe("loadConfig (6.2)", () => {
     expect(c.ollamaBaseUrl).toBe("http://localhost:11500");
     expect(c.tailscaleHosts).toEqual(["my-pc.example.ts.net"]);
   });
+
+  it("webOrigins は https のサイトの起点(origin)にそろえる", async () => {
+    await writeConfig({ webOrigins: ["https://Me.GitHub.io"] });
+    expect(loadConfig(dir).webOrigins).toEqual(["https://me.github.io"]);
+  });
+
+  it.each(["http://me.github.io", "https://me.github.io/SystematizingEffort/", "*", "https://user@me.github.io", "me.github.io"])(
+    "webOrigins に %s は書けない(起動しない)",
+    async (origin) => {
+      await writeConfig({ webOrigins: [origin] });
+      expect(() => loadConfig(dir)).toThrow(ConfigError);
+    },
+  );
 
   it.each([
     "http://192.168.1.10:11434",

@@ -19,6 +19,8 @@ export interface AppOptions {
   health: HealthCheck;
   /** Host と Origin で許可する Tailscale のホスト名 */
   tailscaleHosts: string[];
+  /** /api の呼び出しを許す別のサイトの起点(例: https://me.github.io)。そのサイトに CORS で読むことを許す */
+  webOrigins?: string[];
   /** 既存アプリのビルド結果。なければ画面は配信しない */
   distDir?: string;
   logger?: FastifyServerOptions["logger"];
@@ -77,6 +79,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { store, queue } = options;
   const now = options.now ?? (() => new Date());
   const allowedHosts = new Set(["127.0.0.1", "localhost", ...options.tailscaleHosts.map((h) => h.toLowerCase())]);
+  const webOrigins = new Set(options.webOrigins ?? []);
   // 同じ id の受付が同時に来た時に、二重に登録しないため
   const accepting = new Set<string>();
 
@@ -87,6 +90,20 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const host = hostnameOf(request.headers.host);
     if (!host || !allowedHosts.has(host)) return sendError(reply, 403, "forbidden_host");
     const origin = request.headers.origin;
+    // 設定した別のサイト(GitHub Pages など)からは、/api だけを呼べる。起点を完全に一致で比べる
+    if (origin !== undefined && webOrigins.has(origin) && request.url.startsWith("/api/")) {
+      reply.header("Access-Control-Allow-Origin", origin);
+      reply.header("Vary", "Origin");
+      if (request.method === "OPTIONS") {
+        // 事前確認。Chrome のローカルネットワークの確認にも答える
+        reply.header("Access-Control-Allow-Methods", "GET, POST");
+        reply.header("Access-Control-Allow-Headers", "Content-Type");
+        reply.header("Access-Control-Allow-Private-Network", "true");
+        reply.header("Access-Control-Max-Age", "600");
+        return reply.code(204).send();
+      }
+      return;
+    }
     if (origin !== undefined) {
       let originHost: string | undefined;
       try {

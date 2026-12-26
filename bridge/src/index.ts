@@ -44,6 +44,7 @@ async function main(): Promise<void> {
     queue,
     health: createHealthCheck(config.ollamaBaseUrl, config.model),
     tailscaleHosts: config.tailscaleHosts,
+    webOrigins: config.webOrigins,
     distDir: config.distDir,
     logger: { level: "warn" },
   });

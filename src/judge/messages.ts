@@ -9,7 +9,9 @@ export const VERDICT_LABEL: Record<FinalVerdict, string> = {
 };
 
 export const UNREACHABLE_MESSAGE = "PCにつながりません。後で確認します";
-export const NO_BRIDGE_MESSAGE = "PCのアプリから開くと使えます";
+export const NO_BRIDGE_MESSAGE = "設定でPCのアドレスを入れると使えます";
+export const BRIDGE_OFFLINE_MESSAGE =
+  "PCにつながりません。PCの電源、bridge、Tailscale が動いているか確かめてください";
 export const PHOTO_LOST_NOTE = "写真は、画面を閉じると失われます";
 
 const ERROR_MESSAGES: Record<string, string> = {

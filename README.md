@@ -51,17 +51,41 @@ bridge は `127.0.0.1` だけで待ち受けます。同じネットワークの
   "port": 8787,
   "ollamaBaseUrl": "http://127.0.0.1:11434",
   "model": "qwen3.5:9b",
-  "tailscaleHosts": []
+  "tailscaleHosts": [],
+  "webOrigins": []
 }
 ```
 
 - `ollamaBaseUrl` は `127.0.0.1` か `localhost` だけ使えます。それ以外を書くと bridge は起動しません(写真を外に送らないため)。
+- `webOrigins` には、GitHub Pages など別の場所に置いた画面から AI審判を使う時に、呼び出しを許すサイトを書きます(下の「GitHub Pages 版から AI審判を使う」)。`https://` で始まるサイトの起点だけを書けます。
 - 判定の記録は `bridge/data` に置かれ、完了から30日で消えます。写真は、判定が終わったらすぐに消します。
+
+### GitHub Pages 版から AI審判を使う(スマホにおすすめ)
+
+ブラウザの中のデータは、開いたアドレスごとに別々です。GitHub Pages 版と、bridge から開いた画面(PC版、Tailscale 版)では記録が分かれます。
+スマホでは GitHub Pages 版だけを使い、AI審判のときだけ Tailscale 経由で PC に送る使い方にすると、記録が分かれません。PC が止まっている時は、AI審判を使えないだけで、記録はいつも通りできます。
+
+1. PC の `bridge/config.local.json` に、GitHub Pages のサイトと、PC の Tailscale のホスト名を書く
+
+   ```json
+   {
+     "tailscaleHosts": ["my-pc.example.ts.net"],
+     "webOrigins": ["https://<GitHubのユーザー名>.github.io"]
+   }
+   ```
+
+2. bridge を起動し、Tailscale Serve で公開する(下の「スマホから使う」の 2〜4)
+3. スマホに Tailscale を入れて、PC と同じアカウントでログインする
+4. スマホで GitHub Pages 版を開き、「設定」→「AI審判(PCのアドレス)」に `https://〇〇.tailXXXX.ts.net` を入れて「保存」し、「つながるか確かめる」を押す
+   - Chrome では「ローカルネットワーク上の機器へのアクセス」を許可するか聞かれます。許可しないと PC に届きません
+5. ホームの「AIに確認してもらう」から提出する
+
+- PC のアドレスは、その端末の中だけに保存します。書き出したファイルには入りません
+- `webOrigins` に書いたサイト(例: `https://<ユーザー名>.github.io`)に置いた他のページからも、Tailscale につながっている端末からなら bridge を呼べます。知らないページを同じサイトに置かないでください
 
 ### GitHub Pages で使っていた記録を移す
 
-ブラウザの中のデータは、開いたアドレスごとに別々です。
-GitHub Pages で使っていた記録は、bridge から開いた画面(`http://127.0.0.1:8787/...`)には出てきません。自動では同期しません。
+PC版(bridge から開いた画面)や Tailscale 版に乗り換える時は、記録を手で移します。自動では同期しません。
 
 1. GitHub Pages の公開版を開き、「設定」→「エクスポート」でファイルを書き出す
 2. bridge から開いた画面で、「設定」→「インポート」でそのファイルを読み込む

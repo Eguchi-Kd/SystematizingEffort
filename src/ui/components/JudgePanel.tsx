@@ -4,6 +4,7 @@ import type { Habit, Judgement } from "../../domain/types";
 import { useBridge } from "../../judge/bridgeContext";
 import {
   errorMessage,
+  BRIDGE_OFFLINE_MESSAGE,
   NO_BRIDGE_MESSAGE,
   PHOTO_LOST_NOTE,
   UNREACHABLE_MESSAGE,
@@ -12,6 +13,7 @@ import { PhotoError, resizePhoto } from "../../judge/resizeImage";
 import { canResend, resend, submit } from "../../judge/sync";
 import BottomSheet from "./BottomSheet";
 import Button from "./Button";
+import { getBridgeUrl } from "../../judge/bridgeUrl";
 import JudgeResult from "./JudgeResult";
 
 const TEXT_MAX = 1000;
@@ -127,7 +129,9 @@ export default function JudgePanel({
     </Button>
   ) : (
     <p className="text-xs text-gray-500 dark:text-gray-400">
-      AIの確認は{NO_BRIDGE_MESSAGE}
+      {getBridgeUrl()
+        ? BRIDGE_OFFLINE_MESSAGE
+        : `AIの確認は${NO_BRIDGE_MESSAGE}`}
     </p>
   );
 

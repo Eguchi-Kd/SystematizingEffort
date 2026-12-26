@@ -12,6 +12,8 @@ import JudgeResult from "../components/JudgeResult";
 import HabitEditPage from "../pages/HabitEditPage";
 import HabitNewPage from "../pages/HabitNewPage";
 import HomePage from "../pages/HomePage";
+import BridgeUrlSettings from "../components/BridgeUrlSettings";
+import { getBridgeUrl, setBridgeUrl } from "../../judge/bridgeUrl";
 
 const today = () => toLocalDate(new Date());
 
@@ -133,8 +135,17 @@ describe("HomePage と AI審判 (8.2, 8.4)", () => {
     await db.habits.add(makeHabit({ judge: config }));
     renderHome(false);
     await screen.findByRole("button", { name: "片付け やった" });
-    expect(screen.getByText(/PCのアプリから開くと使えます/)).toBeInTheDocument();
+    expect(screen.getByText(/設定でPCのアドレスを入れると使えます/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "AIに確認してもらう" })).toBeNull();
+  });
+
+  it("PCのアドレスを設定してあるのにつながらない時は、PCの状態を確かめるよう案内する", async () => {
+    setBridgeUrl("https://my-pc.tail1234.ts.net");
+    await db.habits.add(makeHabit({ judge: config }));
+    renderHome(false);
+    await screen.findByRole("button", { name: "片付け やった" });
+    expect(screen.getByText(/PCにつながりません/)).toBeInTheDocument();
+    localStorage.clear();
   });
 
   it("bridge があれば「AIに確認してもらう」を出す", async () => {
@@ -293,5 +304,29 @@ describe("HabitNewPage の AI審判の設定", () => {
       temperature: 0.7,
       votes: 3,
     });
+  });
+});
+
+describe("設定画面の PC(bridge)のアドレス", () => {
+  afterEach(() => localStorage.clear());
+
+  it("ホスト名だけ入れても https のアドレスにそろえて保存し、消すこともできる", async () => {
+    const user = userEvent.setup();
+    render(<BridgeUrlSettings />);
+    await user.type(screen.getByLabelText("PCのアドレス"), "My-PC.tail1234.ts.net");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(getBridgeUrl()).toBe("https://my-pc.tail1234.ts.net");
+    expect(screen.getByLabelText("PCのアドレス")).toHaveValue("https://my-pc.tail1234.ts.net");
+    await user.click(screen.getByRole("button", { name: "消す" }));
+    expect(getBridgeUrl()).toBeUndefined();
+  });
+
+  it("https でないアドレスは保存せず、理由を出す", async () => {
+    const user = userEvent.setup();
+    render(<BridgeUrlSettings />);
+    await user.type(screen.getByLabelText("PCのアドレス"), "http://my-pc.tail1234.ts.net");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(getBridgeUrl()).toBeUndefined();
+    expect(screen.getByRole("alert")).toHaveTextContent("https");
   });
 });

@@ -5,6 +5,7 @@ import { db } from "../../db/db";
 import { exportAll, importAll } from "../../db/repo";
 import type { ReasonTag } from "../../domain/types";
 import Button from "../components/Button";
+import BridgeUrlSettings from "../components/BridgeUrlSettings";
 import Card from "../components/Card";
 
 const PERSONA_LABELS: Record<string, string> = {
@@ -194,6 +195,10 @@ export default function SettingsPage() {
             追加
           </Button>
         </div>
+      </Card>
+
+      <Card>
+        <BridgeUrlSettings />
       </Card>
 
       <Card>

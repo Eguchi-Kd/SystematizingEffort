@@ -1,9 +1,25 @@
-// bridge との通信(JUDGE_SPEC 6.2, 8.5)。自分のPCで動く bridge とだけ通信する
+// bridge との通信(JUDGE_SPEC 6.2, 8.5)。自分のPCで動く bridge とだけ通信する。
+// 画面と同じ場所(bridge から開いた時)を先に確かめ、なければ設定した PC のアドレス(Tailscale 経由)を使う
 import { z } from "zod";
 import type { JudgeConfig } from "../domain/types";
 
-/** bridge の API。画面と同じ接続元に置かれている(公開版の GitHub Pages では HTML が返る) */
-const API = "/api";
+/** 画面と同じ接続元の API(公開版の GitHub Pages では HTML が返る) */
+const SAME_ORIGIN_API = "/api";
+/** 今使っている API の場所。findBridge が決める */
+let apiBase = SAME_ORIGIN_API;
+/**
+ * 画面と同じ場所が bridge でないと分かった(HTML などが返った)。GitHub Pages で開いている時は、
+ * 以後は同じ場所を確かめない。つながらなかっただけの時は立てない(PCが後から動き出した時のため)
+ */
+let sameOriginIsNotBridge = false;
+
+export function currentApiBase(): string {
+  return apiBase;
+}
+export function resetApiBaseForTest(): void {
+  apiBase = SAME_ORIGIN_API;
+  sameOriginIsNotBridge = false;
+}
 
 export type FetchFn = typeof fetch;
 
@@ -21,15 +37,54 @@ export type BridgeHealth = z.infer<typeof healthSchema>;
  */
 export async function fetchHealth(
   fetchFn: FetchFn = fetch,
+  base: string = SAME_ORIGIN_API,
 ): Promise<BridgeHealth | undefined> {
+  const probe = await probeHealth(fetchFn, base);
+  return probe.kind === "bridge" ? probe.health : undefined;
+}
+
+type Probe =
+  | { kind: "bridge"; health: BridgeHealth }
+  /** 応答はあったが bridge ではない(GitHub Pages の HTML など) */
+  | { kind: "other" }
+  | { kind: "unreachable" };
+
+async function probeHealth(fetchFn: FetchFn, base: string): Promise<Probe> {
+  let res: Response;
   try {
-    const res = await fetchFn(`${API}/health`, { cache: "no-store" });
-    if (!res.ok) return undefined;
-    const parsed = healthSchema.safeParse(await res.json());
-    return parsed.success ? parsed.data : undefined;
+    res = await fetchFn(`${base}/health`, { cache: "no-store" });
   } catch {
+    return { kind: "unreachable" };
+  }
+  const parsed = healthSchema.safeParse(await res.json().catch(() => undefined));
+  return res.ok && parsed.success
+    ? { kind: "bridge", health: parsed.data }
+    : { kind: "other" };
+}
+
+/**
+ * 使える bridge を探し、以後の送り先を決める。画面と同じ場所を先に確かめ、
+ * なければ remoteUrl(設定した PC のアドレス)を確かめる。どちらもなければ undefined
+ */
+export async function findBridge(
+  fetchFn: FetchFn = fetch,
+  remoteUrl?: string,
+): Promise<BridgeHealth | undefined> {
+  if (!sameOriginIsNotBridge) {
+    const same = await probeHealth(fetchFn, SAME_ORIGIN_API);
+    if (same.kind === "bridge") {
+      apiBase = SAME_ORIGIN_API;
+      return same.health;
+    }
+    if (same.kind === "other") sameOriginIsNotBridge = true;
+  }
+  if (!remoteUrl) {
+    apiBase = SAME_ORIGIN_API;
     return undefined;
   }
+  // つながらない時も送り先は PC のままにする(提出は送信失敗として残り、後で送り直せる)
+  apiBase = `${remoteUrl}/api`;
+  return fetchHealth(fetchFn, apiBase);
 }
 
 const serverVerdict = z.enum(["clear", "not_clear", "unsure", "invalid"]);
@@ -59,7 +114,7 @@ export async function getJudgement(
 ): Promise<GetResult> {
   let res: Response;
   try {
-    res = await fetchFn(`${API}/judgements/${encodeURIComponent(id)}`, {
+    res = await fetchFn(`${apiBase}/judgements/${encodeURIComponent(id)}`, {
       cache: "no-store",
     });
   } catch {
@@ -119,7 +174,7 @@ export async function submitJudgement(
 
   let res: Response;
   try {
-    res = await fetchFn(`${API}/judgements`, { method: "POST", body: form });
+    res = await fetchFn(`${apiBase}/judgements`, { method: "POST", body: form });
   } catch {
     return { kind: "unreachable" };
   }

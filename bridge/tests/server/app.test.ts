@@ -32,7 +32,7 @@ const health: Health = { service: SERVICE_NAME, ollama: "ok", model: "qwen3.5:9b
 
 async function start(
   judgeImpl?: (input: JudgeInput, call: number) => Promise<JudgeOutput>,
-  extra: { tailscaleHosts?: string[]; distDir?: string } = {},
+  extra: { tailscaleHosts?: string[]; webOrigins?: string[]; distDir?: string } = {},
 ) {
   const r = recordingJudge(judgeImpl);
   const queue = new JobQueue({ store, judge: r.judge });
@@ -41,6 +41,7 @@ async function start(
     queue,
     health: async () => health,
     tailscaleHosts: extra.tailscaleHosts ?? [],
+    webOrigins: extra.webOrigins ?? [],
     ...(extra.distDir ? { distDir: extra.distDir } : {}),
   });
   await app.listen({ host: "127.0.0.1", port: 0 });
@@ -276,6 +277,71 @@ describe("Host と Origin の確認 (6.2)", () => {
       (await inject({ host: "my-pc.example.ts.net", origin: "https://my-pc.example.ts.net" })).statusCode,
     ).toBe(200);
     expect((await inject({ host: "other-pc.example.ts.net" })).statusCode).toBe(403);
+  });
+});
+
+describe("GitHub Pages など、設定したサイトからの呼び出し (webOrigins)", () => {
+  const WEB = "https://me.github.io";
+  const TS = "my-pc.example.ts.net";
+  const startWeb = () => start(undefined, { tailscaleHosts: [TS], webOrigins: [WEB] });
+
+  it("設定したサイトからの GET は通し、そのサイトにだけ読むことを許す", async () => {
+    await startWeb();
+    const res = await app!.inject({ method: "GET", url: "/api/health", headers: { host: TS, origin: WEB } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe(WEB);
+    expect(String(res.headers["vary"])).toContain("Origin");
+  });
+
+  it("設定したサイトからの提出(POST)を受け付ける", async () => {
+    const { queue } = await startWeb();
+    const res = await post(form({ id: uuid(1), config: config("text"), text: "x" }), { Origin: WEB });
+    expect(res.status).toBe(202);
+    expect(res.headers.get("access-control-allow-origin")).toBe(WEB);
+    await queue.whenIdle();
+  });
+
+  it("事前確認(OPTIONS)に 204 で答え、使ってよい方法とヘッダーを返す", async () => {
+    await startWeb();
+    const res = await app!.inject({
+      method: "OPTIONS",
+      url: "/api/judgements",
+      headers: {
+        host: TS,
+        origin: WEB,
+        "access-control-request-method": "POST",
+        "access-control-request-private-network": "true",
+      },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers["access-control-allow-origin"]).toBe(WEB);
+    expect(String(res.headers["access-control-allow-methods"])).toContain("POST");
+    expect(res.headers["access-control-allow-private-network"]).toBe("true");
+  });
+
+  it.each(["https://other.github.io", "https://me.github.io.evil.example", "http://me.github.io"])(
+    "設定していないサイト %s からは 403 で、読むことを許さない",
+    async (origin) => {
+      await startWeb();
+      for (const method of ["GET", "OPTIONS"] as const) {
+        const res = await app!.inject({ method, url: "/api/health", headers: { host: TS, origin } });
+        expect(res.statusCode).toBe(403);
+        expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+      }
+    },
+  );
+
+  it("設定したサイトでも、/api 以外(画面)は 403", async () => {
+    await startWeb();
+    const res = await app!.inject({ method: "GET", url: "/SystematizingEffort/", headers: { host: TS, origin: WEB } });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("同じ接続元からの呼び出しには、読むことを許すヘッダーを付けない(今まで通り)", async () => {
+    await startWeb();
+    const res = await app!.inject({ method: "GET", url: "/api/health", headers: { host: TS, origin: `https://${TS}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
   });
 });
 
