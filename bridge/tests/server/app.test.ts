@@ -161,6 +161,57 @@ describe("POST /api/judgements と GET /api/judgements/:id (6.2)", () => {
   });
 });
 
+describe("DELETE /api/judgements/:id(受け取った結果を消す)", () => {
+  const del = (id: string, headers: Record<string, string> = {}) =>
+    fetch(`${baseUrl}/api/judgements/${id}`, { method: "DELETE", headers });
+
+  it("終わった仕事は消して 204。その後の GET は 404", async () => {
+    const { queue } = await start();
+    await post(form({ id: uuid(1), config: config("text"), text: "片付けた" }));
+    await queue.whenIdle();
+    const res = await del(uuid(1));
+    expect(res.status).toBe(204);
+    expect(await store.get(uuid(1))).toBeUndefined();
+    expect((await getJob(uuid(1))).status).toBe(404);
+  });
+
+  it("失敗で終わった仕事も消せる", async () => {
+    const { queue } = await start(async () => {
+      throw new JudgeError("timeout", "x");
+    });
+    await post(form({ id: uuid(1), config: config("text"), text: "片付けた" }));
+    await queue.whenIdle();
+    expect((await del(uuid(1))).status).toBe(204);
+    expect(await store.get(uuid(1))).toBeUndefined();
+  });
+
+  it("まだ終わっていない仕事は 409 で、消さない", async () => {
+    const gate = deferred<JudgeOutput>();
+    const { queue } = await start(() => gate.promise);
+    await post(form({ id: uuid(1), config: config("text"), text: "片付けた" }));
+    const res = await del(uuid(1));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "not_finished" });
+    expect(await store.get(uuid(1))).toBeDefined();
+    gate.resolve(output());
+    await queue.whenIdle();
+  });
+
+  it("ない id は 204(何度消しても同じ)。UUID でない id は 400", async () => {
+    await start();
+    expect((await del(uuid(9))).status).toBe(204);
+    expect((await del("not-a-uuid")).status).toBe(400);
+  });
+
+  it("許可していない Origin からは 403 で、消さない", async () => {
+    const { queue } = await start();
+    await post(form({ id: uuid(1), config: config("text"), text: "片付けた" }));
+    await queue.whenIdle();
+    expect((await del(uuid(1), { origin: "https://evil.example" })).status).toBe(403);
+    expect(await store.get(uuid(1))).toBeDefined();
+  });
+});
+
 describe("写真 (6.2, 6.3)", () => {
   it("送られたファイル名は使わず {id}.jpg に保存し、成功したら削除する", async () => {
     const gate = deferred<JudgeOutput>();
@@ -316,6 +367,7 @@ describe("GitHub Pages など、設定したサイトからの呼び出し (webO
     expect(res.statusCode).toBe(204);
     expect(res.headers["access-control-allow-origin"]).toBe(WEB);
     expect(String(res.headers["access-control-allow-methods"])).toContain("POST");
+    expect(String(res.headers["access-control-allow-methods"])).toContain("DELETE");
     expect(res.headers["access-control-allow-private-network"]).toBe("true");
   });
 

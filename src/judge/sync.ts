@@ -4,6 +4,7 @@ import { applyJudgement } from "../db/repo";
 import { toLocalDate } from "../domain/dates";
 import type { Habit, Judgement, VoteCounts } from "../domain/types";
 import {
+  acknowledgeJudgement,
   type Evidence,
   type FetchFn,
   getJudgement,
@@ -19,9 +20,11 @@ export interface SyncDeps {
 
 /**
  * 送信に失敗した提出の証拠を、同じ id で再送できるようにメモリに置く。
- * 写真はブラウザの DB に保存しないので、画面を閉じると失われる(JUDGE_SPEC 3.2, 8.5)
+ * 写真はブラウザの DB に保存しないので、画面を閉じると失われる(JUDGE_SPEC 3.2, 8.5)。
+ * 写真も文章も、習慣ごとに最新の1つだけ残す(送れないまま提出し続けても、メモリにたまらないように)。
+ * 新しい提出が送れなかった時と、新しい提出が PC に届いた時に、同じ習慣の前のものを手放す
  */
-const unsent = new Map<string, Evidence>();
+const unsent = new Map<string, { habitId: string; evidence: Evidence }>();
 
 export function canResend(judgementId: string): boolean {
   return unsent.has(judgementId);
@@ -38,6 +41,18 @@ function countVotes(votes: { verdict: string }[]): VoteCounts {
   return c;
 }
 
+/**
+ * 同じ習慣の、前に送れなかった提出を手放す。再送できなくなるので、確認中のまま残さず再提出を促す
+ */
+async function dropOlderUnsent(judgement: Judgement, db: AppDatabase): Promise<void> {
+  for (const [id, entry] of unsent) {
+    if (id !== judgement.id && entry.habitId === judgement.habitId) {
+      unsent.delete(id);
+      await db.judgements.update(id, { status: "error", errorCode: "upload_lost" });
+    }
+  }
+}
+
 async function send(
   judgement: Judgement,
   evidence: Evidence,
@@ -51,7 +66,8 @@ async function send(
     fetchFn,
   );
   if (result.kind === "unreachable") {
-    unsent.set(judgement.id, evidence);
+    await dropOlderUnsent(judgement, db);
+    unsent.set(judgement.id, { habitId: judgement.habitId, evidence });
     await db.judgements.update(judgement.id, {
       status: "sending",
       errorCode: "send_failed",
@@ -70,6 +86,9 @@ async function send(
     status: result.status,
     errorCode: undefined,
   });
+  // 新しい提出が PC に届いたので、同じ習慣の前に送れなかったものは要らない。
+  // PC に断られた時は手放さない(送り直せる方を残す)
+  await dropOlderUnsent(judgement, db);
 }
 
 /** 提出する。日付は提出時に決め、日付をまたいで結果が届いても提出した日の記録にする */
@@ -101,7 +120,7 @@ export async function resend(
   deps: SyncDeps = {},
 ): Promise<boolean> {
   const db = deps.db ?? defaultDb;
-  const evidence = unsent.get(judgementId);
+  const evidence = unsent.get(judgementId)?.evidence;
   const judgement = await db.judgements.get(judgementId);
   if (!evidence || !judgement || judgement.status !== "sending") return false;
   await send(judgement, evidence, db, deps.fetchFn);
@@ -112,6 +131,7 @@ async function applyServerJob(
   judgement: Judgement,
   job: ServerJob,
   db: AppDatabase,
+  fetchFn?: FetchFn,
 ): Promise<void> {
   if (job.status === "done" && job.result) {
     await db.judgements.update(judgement.id, {
@@ -130,6 +150,11 @@ async function applyServerJob(
     });
   } else if (job.status !== judgement.status) {
     await db.judgements.update(judgement.id, { status: job.status });
+  }
+  // 終わった結果をこの端末に保存できたら、PC の分を消してもらう(PC に結果を残さないため)。
+  // 保存の後に呼ぶ。保存に失敗した時に、PC の結果だけ消えるのを防ぐ
+  if (job.status === "done" || job.status === "error") {
+    await acknowledgeJudgement(judgement.id, fetchFn);
   }
 }
 
@@ -165,7 +190,7 @@ export async function syncPending(
       });
       continue;
     }
-    await applyServerJob(judgement, got.job, db);
+    await applyServerJob(judgement, got.job, db, deps.fetchFn);
   }
   return outcome;
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppDatabase } from "../db";
 import {
+  deleteHabit,
   exportAll,
   importAll,
   recordDone,
@@ -188,5 +189,38 @@ describe("exportAll / importAll", () => {
 
     const habits = await db.habits.toArray();
     expect(habits).toHaveLength(1);
+  });
+});
+
+describe("deleteHabit", () => {
+  it("習慣と、その習慣の記録・週次チェック・対策・AI審判の結果をすべて消し、他の習慣の分は残す", async () => {
+    const other: Habit = { ...testHabit, id: "h2" };
+    await db.habits.add(other);
+    for (const habitId of ["h1", "h2"]) {
+      await db.logs.add({ id: `log-${habitId}`, habitId, date: "2026-10-05", done: true, amount: 1, reasonTagIds: [], recordedAt: "2026-10-05T12:00:00+09:00" });
+      await db.weeklyChecks.add({ id: `wc-${habitId}`, habitId, weekStart: "2026-10-05", automaticity: [1, 1, 1, 1], answeredAt: "2026-10-05T12:00:00+09:00" });
+      await db.countermeasures.add({ id: `cm-${habitId}`, habitId, conditionKey: "k", conditionLabel: "l", action: "a", createdOn: "2026-10-05" });
+      await db.judgements.add({
+        id: `j-${habitId}`,
+        habitId,
+        date: "2026-10-05",
+        submittedAt: "2026-10-05T12:00:00+09:00",
+        status: "done",
+        configSnapshot: { enabled: true, evidence: "text", criterion: "c", selfImage: "s", temperature: 0.7, votes: 3 },
+        amountSnapshot: 1,
+      });
+    }
+    await db.reasonTags.add({ id: "t1", label: "疲れ", builtIn: false, archived: false });
+
+    await deleteHabit("h1", db);
+
+    expect(await db.habits.get("h1")).toBeUndefined();
+    for (const table of [db.logs, db.weeklyChecks, db.countermeasures, db.judgements] as const) {
+      const rows = (await table.toArray()) as { habitId: string }[];
+      expect(rows.map((r) => r.habitId)).toEqual(["h2"]);
+    }
+    expect(await db.habits.get("h2")).toBeDefined();
+    // 理由のタグは習慣どうしで共有なので消さない
+    expect(await db.reasonTags.count()).toBe(1);
   });
 });

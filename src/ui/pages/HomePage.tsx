@@ -18,13 +18,15 @@ import {
 import { formatDateShort } from "../../domain/display";
 import { formatIntention } from "../../domain/formatIntention";
 import { pendingReasonPrompts } from "../../domain/reasons";
-import { isScheduled, scheduledDates } from "../../domain/schedule";
+import { isScheduled, scheduledDates, sortByTime } from "../../domain/schedule";
 import type { Habit, Judgement, Log, ReasonTag } from "../../domain/types";
 import Art from "../art/Art";
 import Mascot from "../art/Mascot";
 import Button from "../components/Button";
 import BottomSheet from "../components/BottomSheet";
 import JudgePanel from "../components/JudgePanel";
+import { JUDGE_ONLY_PAST_NOTE } from "../../judge/messages";
+import FieldLabel from "../components/FieldLabel";
 import PathNode from "../components/PathNode";
 import { useRecorded } from "../feedback/useRecorded";
 
@@ -79,6 +81,22 @@ function ReasonNode({
   );
 }
 
+/**
+ * 「記録済み」の札。押せないことが分かるように、立体の枠を付けず、チェックの絵と塗りの丸い札にする。
+ * 押せる操作(取り消す・追加で記録)は枠のある立体ボタンにして、見分けられるようにする
+ */
+function RecordedBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-primary-tint py-1 pl-1 pr-3 text-label text-primary"
+      data-testid="recorded-badge"
+    >
+      <Art id="icon-check" size={20} />
+      {children}
+    </span>
+  );
+}
+
 function HabitNode({
   habit,
   log,
@@ -101,6 +119,8 @@ function HabitNode({
   const recorded = useRecorded();
   const [amountSheetOpen, setAmountSheetOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState("");
+  // 量が1未満のまま「記録する」を押した後だけ、見出しの隣に理由を出す
+  const [amountError, setAmountError] = useState<string | undefined>(undefined);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
 
@@ -136,11 +156,14 @@ function HabitNode({
 
   const handleCustomRecord = useCallback(async () => {
     const amt = Number(customAmount);
-    if (amt > 0) {
-      await recordDone(habit.id, today, amt, db);
-      setAmountSheetOpen(false);
-      recorded();
+    if (!(amt > 0)) {
+      setAmountError("1以上にしてください");
+      return;
     }
+    setAmountError(undefined);
+    await recordDone(habit.id, today, amt, db);
+    setAmountSheetOpen(false);
+    recorded();
   }, [habit.id, today, customAmount, recorded]);
 
   const handleAddMore = useCallback(() => {
@@ -150,6 +173,9 @@ function HabitNode({
 
   const isDone = log?.done === true;
   const state = isDone ? "done" : isNext ? "next" : "todo";
+  // AI審判を使う習慣は、AI の判定だけで記録する(利用者の依頼)。
+  // 「やった」「取り消す」「追加で記録」は出さず、JudgePanel の提出を主な操作にする
+  const judged = habit.judge?.enabled === true;
 
   return (
     <PathNode state={state} icon="icon-habit" isLast={isLast} testId="path-habit">
@@ -161,7 +187,7 @@ function HabitNode({
               <p className="mt-0.5 text-caption text-text-2">{formatIntention(habit)}</p>
             )}
           </div>
-          {state === "todo" && (
+          {state === "todo" && !judged && (
             <Button
               size="sm"
               onClick={handleDone}
@@ -183,21 +209,25 @@ function HabitNode({
         )}
 
         {isDone && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-3">
-            <span className="text-label text-primary">
+          <div className="mt-2 space-y-1">
+            <RecordedBadge>
               記録済み {log.amount}
               {habit.unit}
-            </span>
-            <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="取り消す" className="px-1">
-              取り消す
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleAddMore} aria-label="追加で記録" className="px-1">
-              追加で記録
-            </Button>
+            </RecordedBadge>
+            {!judged && (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={handleUndo} aria-label="取り消す">
+                  取り消す
+                </Button>
+                <Button variant="secondary" size="sm" onClick={handleAddMore} aria-label="追加で記録">
+                  追加で記録
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
-        {state === "next" && (
+        {state === "next" && !judged && (
           <Button
             size="lg"
             block
@@ -212,7 +242,7 @@ function HabitNode({
           </Button>
         )}
 
-        <JudgePanel habit={habit} latest={latestJudgement} />
+        <JudgePanel habit={habit} latest={latestJudgement} done={isDone} prominent={state === "next"} />
       </div>
 
       <BottomSheet
@@ -220,11 +250,18 @@ function HabitNode({
         onClose={() => setAmountSheetOpen(false)}
         title="量を入力"
       >
+        <FieldLabel htmlFor={`amount-${habit.id}`} error={amountError}>
+          量
+        </FieldLabel>
         <div className="flex items-center gap-3">
           <input
+            id={`amount-${habit.id}`}
             type="number"
             value={customAmount}
-            onChange={(e) => setCustomAmount(e.target.value)}
+            onChange={(e) => {
+              setCustomAmount(e.target.value);
+              if (Number(e.target.value) > 0) setAmountError(undefined);
+            }}
             min="1"
             className="field flex-1"
             autoFocus
@@ -236,7 +273,6 @@ function HabitNode({
           block
           className="mt-3"
           onClick={handleCustomRecord}
-          disabled={Number(customAmount) <= 0}
         >
           記録する
         </Button>
@@ -298,11 +334,17 @@ function PastRecordsSheet({
                   <span className="text-label">
                     {h.name}
                   </span>
-                  {isDone ? (
-                    <span className="flex items-center gap-1">
-                      <span className="text-caption text-primary">記録済み</span>
+                  {h.judge?.enabled ? (
+                    // AI審判を使う習慣は、過去の日付も自分では記録・取り消しできない
+                    <span className="text-caption text-text-2">
+                      {isDone ? "記録済み・" : ""}
+                      {JUDGE_ONLY_PAST_NOTE}
+                    </span>
+                  ) : isDone ? (
+                    <span className="flex items-center gap-2">
+                      <RecordedBadge>記録済み</RecordedBadge>
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
                         onClick={async () => {
                           await undoLog(h.id, selectedDate, db);
@@ -379,8 +421,10 @@ export default function HomePage() {
     const cur = latestToday.get(j.habitId);
     if (!cur || cur.submittedAt < j.submittedAt) latestToday.set(j.habitId, j);
   }
-  const scheduledToday = activeHabits.filter((h) => isScheduled(h, today));
-  const offSchedule = activeHabits.filter((h) => !isScheduled(h, today));
+  // 習慣は時刻の早い順に並べる(時刻のない習慣は後ろ)
+  const sortedHabits = sortByTime(activeHabits);
+  const scheduledToday = sortedHabits.filter((h) => isScheduled(h, today));
+  const offSchedule = sortedHabits.filter((h) => !isScheduled(h, today));
 
   const isOptimist = settings?.persona === "optimist";
   const thisWeekStartHome = weekStartOf(today);

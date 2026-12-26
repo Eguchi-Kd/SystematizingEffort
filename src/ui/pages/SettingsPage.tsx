@@ -7,6 +7,7 @@ import type { ReasonTag } from "../../domain/types";
 import Button from "../components/Button";
 import BridgeUrlSettings from "../components/BridgeUrlSettings";
 import Card from "../components/Card";
+import FieldLabel from "../components/FieldLabel";
 import Toggle from "../components/Toggle";
 
 const PERSONA_LABELS: Record<string, string> = {
@@ -76,6 +77,8 @@ export default function SettingsPage() {
   const settings = useLiveQuery(() => db.settings.get("singleton"));
   const tags = useLiveQuery(() => db.reasonTags.toArray()) ?? [];
   const [newTag, setNewTag] = useState("");
+  // 空のまま「追加」を押した後だけ、見出しの隣に理由を出す
+  const [tagError, setTagError] = useState<string | undefined>(undefined);
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState(false);
   const [storageStatus, setStorageStatus] = useState<boolean | null>(null);
@@ -134,7 +137,12 @@ export default function SettingsPage() {
   };
 
   const handleAddTag = async () => {
-    if (newTag.trim().length > 0 && newTag.trim().length <= 12) {
+    if (newTag.trim().length === 0) {
+      setTagError("入力してください");
+      return;
+    }
+    setTagError(undefined);
+    if (newTag.trim().length <= 12) {
       await db.reasonTags.add({
         id: crypto.randomUUID(),
         label: newTag.trim(),
@@ -182,18 +190,26 @@ export default function SettingsPage() {
             <TagEditor key={tag.id} tag={tag} />
           ))}
         </div>
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3">
+          <FieldLabel htmlFor="new-tag" error={tagError}>
+            新しいタグ
+          </FieldLabel>
+        </div>
+        <div className="flex gap-2">
           <input
+            id="new-tag"
             type="text"
             value={newTag}
-            onChange={(e) => setNewTag(e.target.value)}
-            placeholder="新しいタグ"
+            onChange={(e) => {
+              setNewTag(e.target.value);
+              if (e.target.value.trim()) setTagError(undefined);
+            }}
+            placeholder="例: 寝不足"
             maxLength={12}
             className="field flex-1"
           />
           <Button
             size="sm"
-            disabled={newTag.trim().length === 0}
             onClick={handleAddTag}
           >
             追加

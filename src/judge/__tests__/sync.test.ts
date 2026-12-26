@@ -235,6 +235,68 @@ describe("submit (8.2)", () => {
     expect(canResend(j.id)).toBe(false);
   });
 
+  it("送れなかった写真は、習慣ごとに最新の1枚だけメモリに残す。古い方は再提出を促す", async () => {
+    const photoHabit = { ...habit, judge: { ...config, evidence: "photo" as const } };
+    const image = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const first = await submit(photoHabit, { kind: "photo", image: image() }, { db, fetchFn: unreachable });
+    expect(canResend(first.id)).toBe(true);
+
+    const second = await submit(photoHabit, { kind: "photo", image: image() }, { db, fetchFn: unreachable });
+    expect(canResend(second.id)).toBe(true);
+    expect(canResend(first.id)).toBe(false);
+    // 古い方は再送できないので、確認中のまま残さず、もう一度の提出を促す
+    expect(await db.judgements.get(first.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+    expect(await db.judgements.get(second.id)).toMatchObject({ status: "sending", errorCode: "send_failed" });
+  });
+
+  it("文章も、送れなかったものは習慣ごとに最新の1つだけ残す", async () => {
+    const first = await submit(habit, { kind: "text", text: "1回目" }, { db, fetchFn: unreachable });
+    const second = await submit(habit, { kind: "text", text: "2回目" }, { db, fetchFn: unreachable });
+    expect(canResend(first.id)).toBe(false);
+    expect(canResend(second.id)).toBe(true);
+    expect(await db.judgements.get(first.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+  });
+
+  it("写真と文章は区別せず、同じ習慣なら新しい方だけ残す", async () => {
+    const image = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const photo = await submit({ ...habit, judge: { ...config, evidence: "photo" } }, { kind: "photo", image }, { db, fetchFn: unreachable });
+    const text = await submit(habit, { kind: "text", text: "片付けた" }, { db, fetchFn: unreachable });
+    expect([canResend(photo.id), canResend(text.id)]).toEqual([false, true]);
+  });
+
+  it.each<["photo" | "text"]>([["photo"], ["text"]])(
+    "新しい提出が PC に届いたら、同じ習慣の前に送れなかったもの(%s)も手放す",
+    async (kind) => {
+      const evidence = () =>
+        kind === "photo"
+          ? { kind: "photo" as const, image: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }) }
+          : { kind: "text" as const, text: "片付けた" };
+      const h = { ...habit, judge: { ...config, evidence: kind } };
+      const old = await submit(h, evidence(), { db, fetchFn: unreachable });
+      const f = fakeFetch(() => json(202, { id: "x", status: "queued" }));
+      const fresh = await submit(h, evidence(), { db, fetchFn: f.fn });
+      expect(canResend(old.id)).toBe(false);
+      expect(await db.judgements.get(old.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+      expect(await db.judgements.get(fresh.id)).toMatchObject({ status: "queued" });
+    },
+  );
+
+  it("PC に断られた提出では、前に送れなかったものを手放さない(送り直せる方を残す)", async () => {
+    const old = await submit(habit, { kind: "text", text: "片付けた" }, { db, fetchFn: unreachable });
+    const f = fakeFetch(() => json(400, { error: "invalid_input" }));
+    await submit(habit, { kind: "text", text: "x" }, { db, fetchFn: f.fn });
+    expect(canResend(old.id)).toBe(true);
+  });
+
+  it("別の習慣の送れなかったものは消さない", async () => {
+    await db.habits.add({ ...habit, id: "h2" });
+    const other = await submit({ ...habit, id: "h2" }, { kind: "text", text: "a" }, { db, fetchFn: unreachable });
+    const mine = await submit(habit, { kind: "text", text: "b" }, { db, fetchFn: unreachable });
+    const f = fakeFetch(() => json(202, { id: "x", status: "queued" }));
+    await submit(habit, { kind: "text", text: "c" }, { db, fetchFn: f.fn });
+    expect([canResend(other.id), canResend(mine.id)]).toEqual([true, false]);
+  });
+
   it("bridge が断ったら error と code を残す", async () => {
     const f = fakeFetch(() => json(400, { error: "image_unreadable" }));
     const j = await submit(
@@ -329,6 +391,56 @@ describe("syncPending (8.5)", () => {
       await syncPending({ includeSending: false }, { db, fetchFn: f.fn }),
     ).toBe("unreachable");
     expect((await db.judgements.get(id))?.status).toBe("queued");
+  });
+
+  it("結果を保存した後、PCに受け取ったことを伝えて(DELETE)、PCの結果を消してもらう", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : json(200, {
+            id,
+            status: "done",
+            result: { verdict: "clear", reason: "r", reflection: "", votes: [{ verdict: "clear" }], elapsedMs: 1 },
+          }),
+    );
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    const deletes = f.calls.filter((c) => c.init?.method === "DELETE");
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]!.url).toContain(`/judgements/${id}`);
+    expect((await db.judgements.get(id))?.status).toBe("done");
+  });
+
+  it("失敗で終わった結果も、受け取ったら消してもらう", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : json(200, { id, status: "error", errorCode: "timeout" }),
+    );
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    expect(f.calls.filter((c) => c.init?.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("まだ終わっていなければ消してもらわない", async () => {
+    const id = await queued();
+    const f = fakeFetch(() => json(200, { id, status: "running" }));
+    await syncPending({ includeSending: false }, { db, fetchFn: f.fn });
+    expect(f.calls.filter((c) => c.init?.method === "DELETE")).toHaveLength(0);
+  });
+
+  it("消してもらうのに失敗しても、受け取った結果はそのまま残る(PCの分は30日で消える)", async () => {
+    const id = await queued();
+    const f = fakeFetch((_url, init) => {
+      if (init?.method === "DELETE") throw new TypeError("Failed to fetch");
+      return json(200, {
+        id,
+        status: "done",
+        result: { verdict: "clear", reason: "r", reflection: "", votes: [{ verdict: "clear" }], elapsedMs: 1 },
+      });
+    });
+    expect(await syncPending({ includeSending: false }, { db, fetchFn: f.fn })).toBe("ok");
+    expect(await db.judgements.get(id)).toMatchObject({ status: "done", appliedVerdict: "clear" });
   });
 
   it("error が届いたら code を残す", async () => {

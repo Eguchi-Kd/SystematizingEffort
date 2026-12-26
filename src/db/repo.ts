@@ -136,6 +136,25 @@ export async function saveHabit(
   await db.habits.put(habit);
 }
 
+/**
+ * 習慣を削除する(利用者の依頼で足した。SPEC にはない)。元に戻せない。
+ * その習慣の記録・週次チェック・対策・AI審判の結果も1つのトランザクションで消す。
+ * 理由のタグと設定は習慣どうしで共有なので消さない
+ */
+export async function deleteHabit(habitId: string, db: AppDatabase = defaultDb): Promise<void> {
+  await db.transaction(
+    "rw",
+    [db.habits, db.logs, db.weeklyChecks, db.countermeasures, db.judgements],
+    async () => {
+      await db.logs.where("habitId").equals(habitId).delete();
+      await db.weeklyChecks.where("habitId").equals(habitId).delete();
+      await db.countermeasures.where("habitId").equals(habitId).delete();
+      await db.judgements.where("habitId").equals(habitId).delete();
+      await db.habits.delete(habitId);
+    },
+  );
+}
+
 export async function setHabitStatus(
   habitId: string,
   status: HabitStatus,
@@ -335,7 +354,10 @@ export async function applyJudgement(judgementId: string, db: AppDatabase = defa
   });
 }
 
-/** 利用者が判定を直す。いつでも「できた」「まだ」に直せる */
+/**
+ * 利用者が判定を直す。画面からは呼ばない(AI審判の習慣は AI の判定だけで記録するため)。
+ * 以前の版で直した記録(userVerdict)を正しく扱えることを確かめるテストで使う
+ */
 export async function setUserVerdict(
   judgementId: string,
   verdict: "clear" | "not_clear",

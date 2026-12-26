@@ -8,6 +8,8 @@ export function smallStartSuggestion(
   minAmount: number,
   persona?: Persona,
 ): number | null {
+  // 絶対にできる量は1以上(SPEC 3)。未入力(0)の時に「まず0から」と出さない
+  if (minAmount < 1) return null;
   const k = persona === "selfblame" ? 1.5 : 2;
   return amount > minAmount * k ? minAmount : null;
 }

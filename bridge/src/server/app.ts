@@ -96,7 +96,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       reply.header("Vary", "Origin");
       if (request.method === "OPTIONS") {
         // 事前確認。Chrome のローカルネットワークの確認にも答える
-        reply.header("Access-Control-Allow-Methods", "GET, POST");
+        reply.header("Access-Control-Allow-Methods", "GET, POST, DELETE");
         reply.header("Access-Control-Allow-Headers", "Content-Type");
         reply.header("Access-Control-Allow-Private-Network", "true");
         reply.header("Access-Control-Max-Age", "600");
@@ -142,6 +142,23 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const job = await store.get(id.toLowerCase());
     if (!job) return sendError(reply, 404, "not_found");
     return publicJob(job);
+  });
+
+  // Web が結果を受け取ったら呼ぶ。終わった仕事の記録(結果)を消し、PC に残さない。
+  // 受け取られなかった記録は、今まで通り RETENTION_DAYS 日で消える。
+  // まだ終わっていない仕事は消さない(判定の途中で消えると、結果がどこにも届かないため)
+  app.delete<{ Params: { id: string } }>("/api/judgements/:id", async (request, reply) => {
+    const { id } = request.params;
+    if (!UUID_PATTERN.test(id)) return sendError(reply, 400, "invalid_id");
+    const key = id.toLowerCase();
+    if (accepting.has(key)) return sendError(reply, 409, "not_finished");
+    const job = await store.get(key);
+    if (job && job.status !== "done" && job.status !== "error") return sendError(reply, 409, "not_finished");
+    if (job) {
+      await store.remove(key);
+      await store.removeImage(key);
+    }
+    return reply.code(204).send();
   });
 
   app.post("/api/judgements", async (request, reply) => {

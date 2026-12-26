@@ -5,6 +5,7 @@ import {
   TEMPERATURE_ZERO_NOTE,
 } from "../../judge/config";
 import type { JudgeConfig } from "../../domain/types";
+import FieldLabel from "./FieldLabel";
 
 const inputClass =
   "field";
@@ -14,9 +15,12 @@ const labelClass =
 export default function JudgeSettings({
   value,
   onChange,
+  errors = {},
 }: {
   value: JudgeConfig | undefined;
   onChange: (next: JudgeConfig | undefined) => void;
+  /** 直してほしいこと。見出しの隣に赤い字で出す(保存などを押した後だけ渡す) */
+  errors?: { criterion?: string; selfImage?: string };
 }) {
   const enabled = value?.enabled === true;
   const config = value ?? { ...DEFAULT_JUDGE_CONFIG, enabled: false };
@@ -80,9 +84,9 @@ export default function JudgeSettings({
           </fieldset>
 
           <div>
-            <label className={labelClass} htmlFor="judge-criterion">
+            <FieldLabel htmlFor="judge-criterion" error={errors.criterion}>
               クリア条件
-            </label>
+            </FieldLabel>
             <textarea
               id="judge-criterion"
               value={config.criterion}
@@ -91,7 +95,7 @@ export default function JudgeSettings({
               className={inputClass}
             />
             <p className="mt-1 text-caption text-text-2">
-              見て確かめられる形で書きます。良い例「床に物が落ちていない」、悪い例「部屋がきれい」
+              良い例「床に物が落ちていない」、悪い例「部屋がきれい」
             </p>
             <p className="text-right text-caption text-text-2">
               {countChars(config.criterion)}/200
@@ -99,19 +103,17 @@ export default function JudgeSettings({
           </div>
 
           <div>
-            <label className={labelClass} htmlFor="judge-self-image">
+            <FieldLabel htmlFor="judge-self-image" error={errors.selfImage}>
               なりたい自分
-            </label>
+            </FieldLabel>
             <input
               id="judge-self-image"
               type="text"
               value={config.selfImage}
               onChange={(e) => set({ selfImage: e.target.value })}
+              placeholder="例: 部屋をすぐ使える状態に保てる人"
               className={inputClass}
             />
-            <p className="mt-1 text-caption text-text-2">
-              例「部屋をすぐ使える状態に保てる人」
-            </p>
             <p className="text-right text-caption text-text-2">
               {countChars(config.selfImage)}/100
             </p>
