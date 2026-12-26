@@ -1,10 +1,13 @@
-// ホームのカードの「AIに確認してもらう」(JUDGE_SPEC 8.2, 8.5)。「やった」ボタンは残し、これは任意
-import { useState } from "react";
+// ホームのカードの AI審判(JUDGE_SPEC 8.2, 8.5)。
+// AI審判を使う習慣は、ここからの提出だけで記録する(利用者の依頼。「やった」は出さない)。
+// 写真の習慣は、大きな撮影ボタンから直接カメラを開く
+import { useEffect, useRef, useState } from "react";
 import type { Habit, Judgement } from "../../domain/types";
 import { useBridge } from "../../judge/bridgeContext";
 import {
   errorMessage,
   BRIDGE_OFFLINE_MESSAGE,
+  JUDGE_ONLY_NOTE,
   NO_BRIDGE_MESSAGE,
   PHOTO_LOST_NOTE,
   UNREACHABLE_MESSAGE,
@@ -18,20 +21,61 @@ import JudgeResult from "./JudgeResult";
 
 const TEXT_MAX = 1000;
 
+/** カメラの絵(飾り。読み上げない) */
+function CameraIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+/** 選んだ写真の見本。jsdom など URL.createObjectURL がない所では出さない */
+function usePreviewUrl(file: File | null): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file || typeof URL.createObjectURL !== "function") {
+      setUrl(null);
+      return;
+    }
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url;
+}
+
 function SubmitSheet({
   habit,
   open,
+  file,
+  onRetake,
   onClose,
 }: {
   habit: Habit;
   open: boolean;
+  /** 写真の習慣で、撮った写真 */
+  file: File | null;
+  /** 写真を撮り直す(カメラを開く) */
+  onRetake: () => void;
   onClose: () => void;
 }) {
   const evidence = habit.judge?.evidence ?? "text";
   const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const preview = usePreviewUrl(evidence === "photo" ? file : null);
   const textLength = [...text.trim()].length;
   const canSubmit =
     !busy &&
@@ -53,7 +97,6 @@ function SubmitSheet({
       }
       // 送信したら画面を閉じてよい。結果は裏で確かめる
       setText("");
-      setFile(null);
       onClose();
     } catch (e) {
       setError(e instanceof PhotoError ? e.message : errorMessage(undefined));
@@ -64,43 +107,50 @@ function SubmitSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} title="AIに確認してもらう">
-      <p className="mb-2 text-sm">
-        クリア条件: {habit.judge?.criterion}
-      </p>
+      <p className="mb-3 text-sm">クリア条件: {habit.judge?.criterion}</p>
       {evidence === "photo" ? (
-        <input
-          type="file"
-          accept="image/jpeg,image/png"
-          capture="environment"
-          aria-label="写真"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="mb-3 block w-full text-sm"
-        />
+        <div className="mb-3 space-y-2">
+          {preview && (
+            <img
+              src={preview}
+              alt="撮った写真"
+              className="max-h-64 w-full rounded-2xl border-2 border-border object-contain"
+            />
+          )}
+          <Button
+            variant="secondary"
+            size="lg"
+            block
+            onClick={onRetake}
+            disabled={busy}
+          >
+            <CameraIcon />
+            {file ? "撮り直す" : "写真を撮る"}
+          </Button>
+        </div>
       ) : (
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-label="やったことの説明"
-          placeholder="やったことを一行で"
-          rows={3}
-          className="mb-1 field"
-        />
+        <>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            aria-label="やったことの説明"
+            placeholder="やったことを一行で"
+            rows={3}
+            className="mb-1 field"
+          />
+          <p className="mb-3 text-right text-caption text-text-2">
+            {textLength}/{TEXT_MAX}
+          </p>
+        </>
       )}
-      {evidence === "text" && (
-        <p className="mb-3 text-right text-caption text-text-2">
-          {textLength}/{TEXT_MAX}
-        </p>
-      )}
-      {error && (
-        <p className="mb-3 text-sm text-danger">{error}</p>
-      )}
+      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
       <Button
         size="lg"
         className="w-full"
         disabled={!canSubmit}
         onClick={handleSubmit}
       >
-        送る
+        {evidence === "photo" ? "AIに送る" : "送る"}
       </Button>
     </BottomSheet>
   );
@@ -109,30 +159,61 @@ function SubmitSheet({
 export default function JudgePanel({
   habit,
   latest,
+  done = false,
+  prominent = false,
 }: {
   habit: Habit;
   latest?: Judgement;
+  /** 今日の記録が済んでいれば、提出ボタンを出さない */
+  done?: boolean;
+  /** 次にやること(道で大きく広げた1つ)なら、ボタンを大きく出す */
+  prominent?: boolean;
 }) {
   const { health, unreachable } = useBridge();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
   const [resending, setResending] = useState(false);
+  const cameraInput = useRef<HTMLInputElement>(null);
   if (!habit.judge?.enabled) return null;
+  const evidence = habit.judge.evidence;
+
+  const openCamera = () => cameraInput.current?.click();
 
   const pending =
     latest &&
     (latest.status === "sending" ||
       latest.status === "queued" ||
       latest.status === "running");
+  const again = latest !== undefined;
   const submitButton = health ? (
-    <Button variant="secondary" size="sm" onClick={() => setSheetOpen(true)}>
-      {latest ? "もう一度AIに確認してもらう" : "AIに確認してもらう"}
-    </Button>
+    evidence === "photo" ? (
+      <Button
+        size={prominent ? "lg" : "md"}
+        block
+        onClick={openCamera}
+        aria-label={again ? "もう一度写真を撮って確認" : "写真を撮って記録"}
+      >
+        <CameraIcon size={prominent ? 28 : 24} />
+        {again ? "もう一度写真を撮って確認" : "写真を撮って記録"}
+      </Button>
+    ) : (
+      <Button
+        size={prominent ? "lg" : "md"}
+        block
+        onClick={() => setSheetOpen(true)}
+      >
+        {again ? "もう一度AIに確認してもらう" : "AIに確認してもらう"}
+      </Button>
+    )
   ) : (
-    <p className="text-caption text-text-2">
-      {getBridgeUrl()
-        ? BRIDGE_OFFLINE_MESSAGE
-        : `AIの確認は${NO_BRIDGE_MESSAGE}`}
-    </p>
+    <div className="space-y-0.5">
+      <p className="text-caption text-text-2">{JUDGE_ONLY_NOTE}</p>
+      <p className="text-caption text-text-2">
+        {getBridgeUrl()
+          ? BRIDGE_OFFLINE_MESSAGE
+          : `AIの確認は${NO_BRIDGE_MESSAGE}`}
+      </p>
+    </div>
   );
 
   return (
@@ -140,6 +221,26 @@ export default function JudgePanel({
       className="mt-3 border-t-2 border-border pt-3"
       data-testid="judge-panel"
     >
+      {/* 撮影ボタンから開くカメラ。見た目は撮影ボタンに任せる */}
+      {evidence === "photo" && (
+        <input
+          ref={cameraInput}
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          aria-label="写真"
+          className="hidden"
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            // 同じ写真を選び直しても onChange が届くよう、値を空に戻す
+            e.target.value = "";
+            if (!picked) return;
+            setFile(picked);
+            setSheetOpen(true);
+          }}
+        />
+      )}
+
       {latest?.status === "done" && <JudgeResult judgement={latest} />}
 
       {pending && latest && (
@@ -178,18 +279,21 @@ export default function JudgePanel({
       )}
 
       {latest?.status === "error" && (
-        <p className="mb-2 text-sm">
-          {errorMessage(latest.errorCode)}
-        </p>
+        <p className="mb-2 text-sm">{errorMessage(latest.errorCode)}</p>
       )}
 
-      {!pending && <div className="mt-2">{submitButton}</div>}
+      {!pending && !done && <div className="mt-2">{submitButton}</div>}
 
       {sheetOpen && (
         <SubmitSheet
           habit={habit}
           open={sheetOpen}
-          onClose={() => setSheetOpen(false)}
+          file={file}
+          onRetake={openCamera}
+          onClose={() => {
+            setSheetOpen(false);
+            setFile(null);
+          }}
         />
       )}
     </div>

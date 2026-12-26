@@ -1,7 +1,7 @@
 // 判定の結果(JUDGE_SPEC 8.3)。表示の順番:なりたい自分(一番大きく)→ 自分像への一言 → 判定と理由 → 票の内訳(折りたたみ)
-// 点数、バッジ、紙吹雪、音は使わない
-import { db } from "../../db/db";
-import { finalVerdictOf, setUserVerdict } from "../../db/repo";
+// 点数、バッジ、紙吹雪、音は使わない。
+// 判定を自分で直すボタンは出さない(利用者の依頼: AI審判の習慣は AI の判定だけで記録する)
+import { finalVerdictOf } from "../../db/repo";
 import type { Judgement } from "../../domain/types";
 import { VERDICT_LABEL } from "../../judge/messages";
 
@@ -32,6 +32,7 @@ export default function JudgeResult({ judgement }: { judgement: Judgement }) {
       <div data-testid="judge-verdict">
         <p className="text-label">
           {VERDICT_LABEL[verdict]}
+          {/* 以前の版で自分で直した判定は、そのまま見せる */}
           {edited ? "(自分で直しました)" : ""}
         </p>
         {judgement.reason ? (
@@ -55,22 +56,6 @@ export default function JudgeResult({ judgement }: { judgement: Judgement }) {
           </p>
         </details>
       ) : null}
-      <div className="flex gap-2">
-        <button
-          onClick={() => void setUserVerdict(judgement.id, "clear", db)}
-          className="rounded-full border-2 border-border bg-surface-2 px-3 py-1 text-caption"
-          aria-pressed={verdict === "clear"}
-        >
-          できた
-        </button>
-        <button
-          onClick={() => void setUserVerdict(judgement.id, "not_clear", db)}
-          className="rounded-full border-2 border-border bg-surface-2 px-3 py-1 text-caption"
-          aria-pressed={verdict === "not_clear"}
-        >
-          まだ
-        </button>
-      </div>
     </div>
   );
 }

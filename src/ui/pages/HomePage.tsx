@@ -25,6 +25,7 @@ import Mascot from "../art/Mascot";
 import Button from "../components/Button";
 import BottomSheet from "../components/BottomSheet";
 import JudgePanel from "../components/JudgePanel";
+import { JUDGE_ONLY_PAST_NOTE } from "../../judge/messages";
 import PathNode from "../components/PathNode";
 import { useRecorded } from "../feedback/useRecorded";
 
@@ -150,6 +151,9 @@ function HabitNode({
 
   const isDone = log?.done === true;
   const state = isDone ? "done" : isNext ? "next" : "todo";
+  // AI審判を使う習慣は、AI の判定だけで記録する(利用者の依頼)。
+  // 「やった」「取り消す」「追加で記録」は出さず、JudgePanel の提出を主な操作にする
+  const judged = habit.judge?.enabled === true;
 
   return (
     <PathNode state={state} icon="icon-habit" isLast={isLast} testId="path-habit">
@@ -161,7 +165,7 @@ function HabitNode({
               <p className="mt-0.5 text-caption text-text-2">{formatIntention(habit)}</p>
             )}
           </div>
-          {state === "todo" && (
+          {state === "todo" && !judged && (
             <Button
               size="sm"
               onClick={handleDone}
@@ -188,16 +192,20 @@ function HabitNode({
               記録済み {log.amount}
               {habit.unit}
             </span>
-            <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="取り消す" className="px-1">
-              取り消す
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleAddMore} aria-label="追加で記録" className="px-1">
-              追加で記録
-            </Button>
+            {!judged && (
+              <>
+                <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="取り消す" className="px-1">
+                  取り消す
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleAddMore} aria-label="追加で記録" className="px-1">
+                  追加で記録
+                </Button>
+              </>
+            )}
           </div>
         )}
 
-        {state === "next" && (
+        {state === "next" && !judged && (
           <Button
             size="lg"
             block
@@ -212,7 +220,7 @@ function HabitNode({
           </Button>
         )}
 
-        <JudgePanel habit={habit} latest={latestJudgement} />
+        <JudgePanel habit={habit} latest={latestJudgement} done={isDone} prominent={state === "next"} />
       </div>
 
       <BottomSheet
@@ -298,7 +306,13 @@ function PastRecordsSheet({
                   <span className="text-label">
                     {h.name}
                   </span>
-                  {isDone ? (
+                  {h.judge?.enabled ? (
+                    // AI審判を使う習慣は、過去の日付も自分では記録・取り消しできない
+                    <span className="text-caption text-text-2">
+                      {isDone ? "記録済み・" : ""}
+                      {JUDGE_ONLY_PAST_NOTE}
+                    </span>
+                  ) : isDone ? (
                     <span className="flex items-center gap-1">
                       <span className="text-caption text-primary">記録済み</span>
                       <Button

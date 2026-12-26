@@ -12,6 +12,8 @@ export const UNREACHABLE_MESSAGE = "PCにつながりません。後で確認し
 export const NO_BRIDGE_MESSAGE = "設定でPCのアドレスを入れると使えます";
 export const BRIDGE_OFFLINE_MESSAGE =
   "PCにつながりません。PCの電源、bridge、Tailscale が動いているか確かめてください";
+export const JUDGE_ONLY_NOTE = "この習慣はAIの確認で記録します";
+export const JUDGE_ONLY_PAST_NOTE = "AIの確認で記録する習慣です";
 export const PHOTO_LOST_NOTE = "写真は、画面を閉じると失われます";
 
 const ERROR_MESSAGES: Record<string, string> = {

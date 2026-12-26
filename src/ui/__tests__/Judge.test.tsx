@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { db } from "../../db/db";
 import { applyJudgement } from "../../db/repo";
 import { addDays, toLocalDate } from "../../domain/dates";
+import { formatDateShort } from "../../domain/display";
 import type { Habit, JudgeConfig, Judgement } from "../../domain/types";
 import { BridgeContext } from "../../judge/bridgeContext";
 import { judgeConfigForSave, judgeConfigValid, TEMPERATURE_ZERO_NOTE } from "../../judge/config";
@@ -108,16 +109,10 @@ describe("JudgeResult (8.3)", () => {
     expect(screen.queryByTestId("judge-reflection")).toBeNull();
   });
 
-  it("「まだ」に直すと、AIが付けた記録が消え、AIの判定は残る", async () => {
-    await db.habits.add(makeHabit({ judge: config }));
-    await db.judgements.add(makeJudgement());
-    await applyJudgement("j1", db);
-    expect(await db.logs.count()).toBe(1);
-    const user = userEvent.setup();
-    render(<JudgeResult judgement={(await db.judgements.get("j1"))!} />);
-    await user.click(screen.getByRole("button", { name: "まだ" }));
-    await waitFor(async () => expect(await db.logs.count()).toBe(0));
-    expect(await db.judgements.get("j1")).toMatchObject({ aiVerdict: "clear", userVerdict: "not_clear" });
+  it("判定を自分で直すボタンは出さない(AIの判定だけで記録する)", () => {
+    render(<JudgeResult judgement={makeJudgement()} />);
+    expect(screen.queryByRole("button", { name: "できた" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "まだ" })).toBeNull();
   });
 });
 
@@ -132,27 +127,73 @@ describe("HomePage と AI審判 (8.2, 8.4)", () => {
     expect(screen.queryByTestId("judge-panel")).toBeNull();
   });
 
-  it("bridge がなければ提出ボタンを出さず、案内を出す。「やった」は残る", async () => {
+  it("AI審判を使う習慣には「やった」を出さず、自分では記録できない", async () => {
+    await db.habits.add(makeHabit({ judge: config }));
+    renderHome(true);
+    await screen.findByRole("button", { name: "AIに確認してもらう" });
+    expect(screen.queryByRole("button", { name: /やった/ })).toBeNull();
+  });
+
+  it("bridge がなければ提出ボタンも「やった」も出さず、案内を出す", async () => {
     await db.habits.add(makeHabit({ judge: config }));
     renderHome(false);
-    await screen.findByRole("button", { name: "片付け やった" });
+    await screen.findByTestId("judge-panel");
+    expect(screen.getByText(/この習慣はAIの確認で記録します/)).toBeInTheDocument();
     expect(screen.getByText(/設定でPCのアドレスを入れると使えます/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "AIに確認してもらう" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /やった/ })).toBeNull();
   });
 
   it("PCのアドレスを設定してあるのにつながらない時は、PCの状態を確かめるよう案内する", async () => {
     setBridgeUrl("https://my-pc.tail1234.ts.net");
     await db.habits.add(makeHabit({ judge: config }));
     renderHome(false);
-    await screen.findByRole("button", { name: "片付け やった" });
+    await screen.findByTestId("judge-panel");
     expect(screen.getByText(/PCにつながりません/)).toBeInTheDocument();
     localStorage.clear();
   });
 
-  it("bridge があれば「AIに確認してもらう」を出す", async () => {
+  it("文章の習慣は「AIに確認してもらう」で文章を書く画面を開く", async () => {
     await db.habits.add(makeHabit({ judge: config }));
+    const user = userEvent.setup();
     renderHome(true);
-    expect(await screen.findByRole("button", { name: "AIに確認してもらう" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "AIに確認してもらう" }));
+    expect(screen.getByLabelText("やったことの説明")).toBeInTheDocument();
+  });
+
+  it("写真の習慣は大きな撮影ボタンを出し、撮ると写真を確かめて送る画面を開く", async () => {
+    await db.habits.add(makeHabit({ judge: { ...config, evidence: "photo" } }));
+    const user = userEvent.setup();
+    renderHome(true);
+    const camera = await screen.findByRole("button", { name: "写真を撮って記録" });
+    expect(camera.className).toContain("btn-primary");
+    expect(screen.queryByRole("button", { name: "AIに確認してもらう" })).toBeNull();
+    // 撮影ボタンはカメラを開く入力につながっている
+    const input = screen.getByLabelText("写真") as HTMLInputElement;
+    expect(input.getAttribute("capture")).toBe("environment");
+    await user.upload(input, new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    expect(screen.getByRole("button", { name: "AIに送る" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "撮り直す" })).toBeInTheDocument();
+  });
+
+  it("AIが付けた記録は、取り消しも追加もできない", async () => {
+    await db.habits.add(makeHabit({ judge: config }));
+    await db.judgements.add(makeJudgement());
+    await applyJudgement("j1", db);
+    renderHome(true);
+    await screen.findByText(/記録済み/);
+    expect(screen.queryByRole("button", { name: "取り消す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "追加で記録" })).toBeNull();
+  });
+
+  it("過去の記録を直す画面でも、AI審判を使う習慣は自分で記録できない", async () => {
+    await db.habits.add(makeHabit({ judge: config }));
+    const user = userEvent.setup();
+    renderHome(true);
+    await user.click(await screen.findByRole("button", { name: /過去の記録を直す/ }));
+    await user.click(screen.getByRole("button", { name: formatDateShort(addDays(today(), -1)) }));
+    expect(screen.queryByRole("button", { name: "やった" })).toBeNull();
+    expect(screen.getByText("AIの確認で記録する習慣です")).toBeInTheDocument();
   });
 
   it("確認中の判定があれば「確認中」と出し、提出ボタンを出さない", async () => {
@@ -168,7 +209,7 @@ describe("HomePage と AI審判 (8.2, 8.4)", () => {
     await db.habits.add(makeHabit({ judge: config }));
     await db.judgements.add(makeJudgement({ date: addDays(today(), -1), status: "queued", aiVerdict: undefined }));
     renderHome(true);
-    await screen.findByRole("button", { name: "片付け やった" });
+    await screen.findByRole("button", { name: "AIに確認してもらう" });
     const prompts = screen.queryAllByText(/何があった/);
     // 確認中の昨日の分は出ない(2日前と3日前の分だけ)
     expect(prompts).toHaveLength(2);

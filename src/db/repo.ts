@@ -335,7 +335,10 @@ export async function applyJudgement(judgementId: string, db: AppDatabase = defa
   });
 }
 
-/** 利用者が判定を直す。いつでも「できた」「まだ」に直せる */
+/**
+ * 利用者が判定を直す。画面からは呼ばない(AI審判の習慣は AI の判定だけで記録するため)。
+ * 以前の版で直した記録(userVerdict)を正しく扱えることを確かめるテストで使う
+ */
 export async function setUserVerdict(
   judgementId: string,
   verdict: "clear" | "not_clear",
