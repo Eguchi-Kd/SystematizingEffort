@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatIntention } from "../formatIntention";
+import { formatIntention, formatIntentionDraft } from "../formatIntention";
 import type { Habit } from "../types";
 
 function mkHabit(overrides: Partial<Habit> = {}): Habit {
@@ -64,10 +64,17 @@ describe("formatIntention", () => {
     expect(formatIntention(h)).toMatch(/^土日の/);
   });
 
-  it("how があるとき", () => {
-    const h = mkHabit({ how: "ゆっくり" });
+  it("how があるときは、読点で区切る", () => {
+    const h = mkHabit({ how: "音楽を聴きながら" });
     expect(formatIntention(h)).toBe(
-      "月・水・金曜の20:00に、ジムで、ゆっくりランニングを10分",
+      "月・水・金曜の20:00に、ジムで、音楽を聴きながら、ランニングを10分",
+    );
+  });
+
+  it("時刻ときっかけの両方があれば、両方を入れる", () => {
+    const h = mkHabit({ schedule: { days: [1, 3, 5], time: "20:00", cue: "夕食の後" } });
+    expect(formatIntention(h)).toBe(
+      "月・水・金曜の20:00、夕食の後に、ジムで、ランニングを10分",
     );
   });
 
@@ -77,5 +84,24 @@ describe("formatIntention", () => {
       replacesText: "寝る直前の夕食",
     });
     expect(formatIntention(h)).toMatch(/^寝る直前の夕食の代わりに、/);
+  });
+});
+
+describe("formatIntentionDraft(入力中の文)", () => {
+  it("まだ入れていない所は「…」にする", () => {
+    expect(formatIntentionDraft({ days: [], name: "読書" })).toBe("…の…に、…で、読書を…");
+  });
+
+  it("全部そろうと formatIntention と同じ文になる", () => {
+    expect(
+      formatIntentionDraft({
+        days: [0, 1, 2, 3, 4, 5, 6],
+        cue: "夕食の後",
+        place: "リビング",
+        name: "英単語",
+        amount: 10,
+        unit: "個",
+      }),
+    ).toBe("毎日の夕食の後に、リビングで、英単語を10個");
   });
 });

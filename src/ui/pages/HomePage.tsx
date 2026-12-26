@@ -18,7 +18,7 @@ import {
 import { formatDateShort } from "../../domain/display";
 import { formatIntention } from "../../domain/formatIntention";
 import { pendingReasonPrompts } from "../../domain/reasons";
-import { isScheduled, scheduledDates } from "../../domain/schedule";
+import { isScheduled, scheduledDates, sortByTime } from "../../domain/schedule";
 import type { Habit, Judgement, Log, ReasonTag } from "../../domain/types";
 import Art from "../art/Art";
 import Mascot from "../art/Mascot";
@@ -77,6 +77,22 @@ function ReasonNode({
         </div>
       </div>
     </PathNode>
+  );
+}
+
+/**
+ * 「記録済み」の札。押せないことが分かるように、立体の枠を付けず、チェックの絵と塗りの丸い札にする。
+ * 押せる操作(取り消す・追加で記録)は枠のある立体ボタンにして、見分けられるようにする
+ */
+function RecordedBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-primary-tint py-1 pl-1 pr-3 text-label text-primary"
+      data-testid="recorded-badge"
+    >
+      <Art id="icon-check" size={20} />
+      {children}
+    </span>
   );
 }
 
@@ -187,20 +203,20 @@ function HabitNode({
         )}
 
         {isDone && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-3">
-            <span className="text-label text-primary">
+          <div className="mt-2 space-y-1">
+            <RecordedBadge>
               記録済み {log.amount}
               {habit.unit}
-            </span>
+            </RecordedBadge>
             {!judged && (
-              <>
-                <Button variant="ghost" size="sm" onClick={handleUndo} aria-label="取り消す" className="px-1">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={handleUndo} aria-label="取り消す">
                   取り消す
                 </Button>
-                <Button variant="ghost" size="sm" onClick={handleAddMore} aria-label="追加で記録" className="px-1">
+                <Button variant="secondary" size="sm" onClick={handleAddMore} aria-label="追加で記録">
                   追加で記録
                 </Button>
-              </>
+              </div>
             )}
           </div>
         )}
@@ -313,10 +329,10 @@ function PastRecordsSheet({
                       {JUDGE_ONLY_PAST_NOTE}
                     </span>
                   ) : isDone ? (
-                    <span className="flex items-center gap-1">
-                      <span className="text-caption text-primary">記録済み</span>
+                    <span className="flex items-center gap-2">
+                      <RecordedBadge>記録済み</RecordedBadge>
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
                         onClick={async () => {
                           await undoLog(h.id, selectedDate, db);
@@ -393,8 +409,10 @@ export default function HomePage() {
     const cur = latestToday.get(j.habitId);
     if (!cur || cur.submittedAt < j.submittedAt) latestToday.set(j.habitId, j);
   }
-  const scheduledToday = activeHabits.filter((h) => isScheduled(h, today));
-  const offSchedule = activeHabits.filter((h) => !isScheduled(h, today));
+  // 習慣は時刻の早い順に並べる(時刻のない習慣は後ろ)
+  const sortedHabits = sortByTime(activeHabits);
+  const scheduledToday = sortedHabits.filter((h) => isScheduled(h, today));
+  const offSchedule = sortedHabits.filter((h) => !isScheduled(h, today));
 
   const isOptimist = settings?.persona === "optimist";
   const thisWeekStartHome = weekStartOf(today);

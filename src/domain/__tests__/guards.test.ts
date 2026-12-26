@@ -48,6 +48,11 @@ describe("guards", () => {
     it("selfblame でも倍率以下なら null", () => {
       expect(smallStartSuggestion(15, 10, "selfblame")).toBe(null);
     });
+
+    it("絶対にできる量が0(未入力)なら提案しない(「まず0から」を出さない)", () => {
+      expect(smallStartSuggestion(10, 0)).toBe(null);
+      expect(smallStartSuggestion(10, 0, "selfblame")).toBe(null);
+    });
   });
 
   describe("levelUpSuggestion", () => {

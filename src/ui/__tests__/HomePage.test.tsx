@@ -148,4 +148,38 @@ describe("HomePage の道", () => {
     expect(await screen.findByText("最初の習慣をつくる")).toBeInTheDocument();
     expect(screen.getByTestId("mascot")).toHaveAttribute("data-pose", "point");
   });
+  it("きょうの道の習慣は時刻の早い順に並び、時刻のない習慣は後ろに来る", async () => {
+    const base = makeHabitScheduledToday();
+    await db.habits.bulkAdd([
+      { ...base, id: "a", name: "夜の習慣", schedule: { days: [DAY_INDEX], time: "21:00" } },
+      { ...base, id: "b", name: "きっかけの習慣", schedule: { days: [DAY_INDEX], cue: "夕食の後" } },
+      { ...base, id: "c", name: "朝の習慣", schedule: { days: [DAY_INDEX], time: "06:30" } },
+    ]);
+    render(
+      <BrowserRouter>
+        <HomePage />
+      </BrowserRouter>,
+    );
+    await screen.findByText("朝の習慣");
+    const names = screen
+      .getAllByTestId("path-habit")
+      .map((el) => ["朝の習慣", "夜の習慣", "きっかけの習慣"].find((n) => el.textContent?.includes(n)));
+    expect(names).toEqual(["朝の習慣", "夜の習慣", "きっかけの習慣"]);
+  });
+
+  it("「記録済み」はボタンではない札で出し、「取り消す」「追加で記録」は枠のあるボタンにする", async () => {
+    const habit = makeHabitScheduledToday();
+    await db.habits.add(habit);
+    await db.logs.add({ id: "l1", habitId: habit.id, date: todayStr(), done: true, amount: 10, reasonTagIds: [], recordedAt: new Date().toISOString() });
+    render(
+      <BrowserRouter>
+        <HomePage />
+      </BrowserRouter>,
+    );
+    const badge = await screen.findByTestId("recorded-badge");
+    expect(badge).toHaveTextContent("記録済み 10分");
+    expect(badge.closest("button")).toBeNull();
+    expect(screen.getByRole("button", { name: "取り消す" }).className).toContain("btn-secondary");
+    expect(screen.getByRole("button", { name: "追加で記録" }).className).toContain("btn-secondary");
+  });
 });

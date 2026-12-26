@@ -313,8 +313,8 @@ describe("HabitNewPage の AI審判の設定", () => {
     await user.type(min!, "1");
     await user.click(screen.getByRole("button", { name: "次へ" }));
     await user.click(screen.getByRole("button", { name: "月曜日" }));
-    await user.type(screen.getByPlaceholderText("例: 夕食の後"), "夕食の後");
-    await user.type(screen.getByPlaceholderText("例: ジム"), "自宅");
+    await user.type(screen.getByPlaceholderText("例: 夕食"), "夕食");
+    await user.type(screen.getByPlaceholderText("例: 近所の公園"), "自宅");
     await user.click(screen.getByRole("button", { name: "次へ" }));
     expect(screen.getByText("4/4")).toBeInTheDocument();
   };

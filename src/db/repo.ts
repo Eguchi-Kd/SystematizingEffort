@@ -136,6 +136,25 @@ export async function saveHabit(
   await db.habits.put(habit);
 }
 
+/**
+ * 習慣を削除する(利用者の依頼で足した。SPEC にはない)。元に戻せない。
+ * その習慣の記録・週次チェック・対策・AI審判の結果も1つのトランザクションで消す。
+ * 理由のタグと設定は習慣どうしで共有なので消さない
+ */
+export async function deleteHabit(habitId: string, db: AppDatabase = defaultDb): Promise<void> {
+  await db.transaction(
+    "rw",
+    [db.habits, db.logs, db.weeklyChecks, db.countermeasures, db.judgements],
+    async () => {
+      await db.logs.where("habitId").equals(habitId).delete();
+      await db.weeklyChecks.where("habitId").equals(habitId).delete();
+      await db.countermeasures.where("habitId").equals(habitId).delete();
+      await db.judgements.where("habitId").equals(habitId).delete();
+      await db.habits.delete(habitId);
+    },
+  );
+}
+
 export async function setHabitStatus(
   habitId: string,
   status: HabitStatus,

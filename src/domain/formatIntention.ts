@@ -1,6 +1,8 @@
 import type { Habit } from "./types";
 
 const DAY_NAMES = ["日", "月", "火", "水", "木", "金", "土"];
+/** 入力中の文で、まだ入れていない所 */
+const BLANK = "…";
 
 function formatDays(days: number[]): string {
   const sorted = [...days].sort((a, b) => a - b);
@@ -26,24 +28,57 @@ function formatDays(days: number[]): string {
   return sorted.map((d) => DAY_NAMES[d]).join("・") + "曜";
 }
 
-export function formatIntention(habit: Habit): string {
+/** 入力中の習慣。足りない所は「…」で埋めて文にする */
+export interface IntentionDraft {
+  replacesText?: string;
+  days: number[];
+  time?: string;
+  cue?: string;
+  place?: string;
+  how?: string;
+  name?: string;
+  amount?: number;
+  unit?: string;
+}
+
+/**
+ * 「{やめたいこと}の代わりに、{曜日}の{時刻、きっかけ}に、{場所}で、{やり方}、{行動名}を{量}{単位}」。
+ * 入力欄は、この文の穴にはまる形で入力するように作ってある(HabitNewPage / HabitEditPage)
+ */
+export function formatIntentionDraft(d: IntentionDraft): string {
   const parts: string[] = [];
+  const v = (s: string | undefined) => (s && s.trim() ? s.trim() : BLANK);
 
-  if (habit.kind === "replace" && habit.replacesText) {
-    parts.push(`${habit.replacesText}の代わりに、`);
+  if (d.replacesText !== undefined) {
+    parts.push(`${v(d.replacesText)}の代わりに、`);
   }
 
-  const dayStr = formatDays(habit.schedule.days);
-  const trigger = habit.schedule.time ?? habit.schedule.cue ?? "";
-  parts.push(`${dayStr}の${trigger}に、`);
+  const dayStr = d.days.length > 0 ? formatDays(d.days) : BLANK;
+  const when = [d.time, d.cue].filter((s) => s && s.trim()).join("、");
+  parts.push(`${dayStr}の${when || BLANK}に、`);
 
-  parts.push(`${habit.place}で、`);
+  parts.push(`${v(d.place)}で、`);
 
-  if (habit.how) {
-    parts.push(`${habit.how}`);
+  if (d.how && d.how.trim()) {
+    parts.push(`${d.how.trim()}、`);
   }
 
-  parts.push(`${habit.name}を${habit.amount}${habit.unit}`);
+  const amount = d.amount && d.amount > 0 ? `${d.amount}${d.unit?.trim() ?? ""}` : BLANK;
+  parts.push(`${v(d.name)}を${amount}`);
 
   return parts.join("");
+}
+
+export function formatIntention(habit: Habit): string {
+  return formatIntentionDraft({
+    replacesText: habit.kind === "replace" && habit.replacesText ? habit.replacesText : undefined,
+    days: habit.schedule.days,
+    time: habit.schedule.time,
+    cue: habit.schedule.cue,
+    place: habit.place,
+    how: habit.how,
+    name: habit.name,
+    amount: habit.amount,
+    unit: habit.unit,
+  });
 }
