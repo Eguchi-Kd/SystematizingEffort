@@ -1,8 +1,6 @@
 import type { Habit } from "./types";
 
 const DAY_NAMES = ["日", "月", "火", "水", "木", "金", "土"];
-/** 入力中の文で、まだ入れていない所 */
-const BLANK = "…";
 
 function formatDays(days: number[]): string {
   const sorted = [...days].sort((a, b) => a - b);
@@ -28,7 +26,23 @@ function formatDays(days: number[]): string {
   return sorted.map((d) => DAY_NAMES[d]).join("・") + "曜";
 }
 
-/** 入力中の習慣。足りない所は「…」で埋めて文にする */
+/**
+ * 入力欄の例。入力欄の「例: 〜」と、入力中の文で、まだ入れていない所を埋めるのに使う。
+ * 曜日は入力欄に例がないので、文では「毎日」で埋める
+ */
+export const HABIT_EXAMPLES = {
+  replacesText: "寝る前のスマホ",
+  name: "ランニング",
+  amount: "10",
+  unit: "分",
+  days: "毎日",
+  cueBase: "夕食",
+  cue: "夕食の後",
+  place: "近所の公園",
+  how: "音楽を聴きながら",
+} as const;
+
+/** 入力中の習慣 */
 export interface IntentionDraft {
   replacesText?: string;
   days: number[];
@@ -41,36 +55,55 @@ export interface IntentionDraft {
   unit?: string;
 }
 
+/** 文の一部。example は、まだ入れていない所を例で埋めた部分 */
+export interface IntentionSegment {
+  text: string;
+  example: boolean;
+}
+
 /**
- * 「{やめたいこと}の代わりに、{曜日}の{時刻、きっかけ}に、{場所}で、{やり方}、{行動名}を{量}{単位}」。
- * 入力欄は、この文の穴にはまる形で入力するように作ってある(HabitNewPage / HabitEditPage)
+ * 「{やめたいこと}の代わりに{曜日}の{きっかけの時刻}に{場所}で、{やり方}{何を}を{量}{単位}」。
+ * 読点は場所の直後だけに置く。まだ入れていない所は例で埋める(任意のやり方は、入れるまで出さない)
  */
-export function formatIntentionDraft(d: IntentionDraft): string {
-  const parts: string[] = [];
-  const v = (s: string | undefined) => (s && s.trim() ? s.trim() : BLANK);
+export function intentionSegments(d: IntentionDraft): IntentionSegment[] {
+  const parts: IntentionSegment[] = [];
+  const lit = (text: string) => parts.push({ text, example: false });
+  const val = (value: string | undefined, example: string) => {
+    const t = value?.trim();
+    parts.push(t ? { text: t, example: false } : { text: example, example: true });
+  };
 
   if (d.replacesText !== undefined) {
-    parts.push(`${v(d.replacesText)}の代わりに、`);
+    val(d.replacesText, HABIT_EXAMPLES.replacesText);
+    lit("の代わりに");
   }
 
-  const dayStr = d.days.length > 0 ? formatDays(d.days) : BLANK;
-  const when = [d.time, d.cue].filter((s) => s && s.trim()).join("、");
-  parts.push(`${dayStr}の${when || BLANK}に、`);
+  val(d.days.length > 0 ? formatDays(d.days) : "", HABIT_EXAMPLES.days);
+  lit("の");
+  const time = d.time?.trim();
+  const cue = d.cue?.trim();
+  // 両方ある時は「夕食の後の20:00」。読点を使わない
+  val(time && cue ? `${cue}の${time}` : (time || cue), HABIT_EXAMPLES.cue);
+  lit("に");
 
-  parts.push(`${v(d.place)}で、`);
+  val(d.place, HABIT_EXAMPLES.place);
+  lit("で、");
 
-  if (d.how && d.how.trim()) {
-    parts.push(`${d.how.trim()}、`);
-  }
+  const how = d.how?.trim();
+  if (how) lit(how);
 
-  const amount = d.amount && d.amount > 0 ? `${d.amount}${d.unit?.trim() ?? ""}` : BLANK;
-  parts.push(`${v(d.name)}を${amount}`);
+  val(d.name, HABIT_EXAMPLES.name);
+  lit("を");
+  const unit = d.unit?.trim();
+  const amount = d.amount && d.amount > 0 ? d.amount : undefined;
+  if (amount !== undefined && unit) lit(`${amount}${unit}`);
+  else val(amount !== undefined ? `${amount}${HABIT_EXAMPLES.unit}` : "", `${HABIT_EXAMPLES.amount}${unit || HABIT_EXAMPLES.unit}`);
 
-  return parts.join("");
+  return parts;
 }
 
 export function formatIntention(habit: Habit): string {
-  return formatIntentionDraft({
+  return intentionSegments({
     replacesText: habit.kind === "replace" && habit.replacesText ? habit.replacesText : undefined,
     days: habit.schedule.days,
     time: habit.schedule.time,
@@ -80,5 +113,7 @@ export function formatIntention(habit: Habit): string {
     name: habit.name,
     amount: habit.amount,
     unit: habit.unit,
-  });
+  })
+    .map((p) => p.text)
+    .join("");
 }

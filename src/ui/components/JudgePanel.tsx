@@ -15,6 +15,7 @@ import {
 import { PhotoError, resizePhoto } from "../../judge/resizeImage";
 import { canResend, resend, submit } from "../../judge/sync";
 import BottomSheet from "./BottomSheet";
+import FieldLabel from "./FieldLabel";
 import Button from "./Button";
 import { getBridgeUrl } from "../../judge/bridgeUrl";
 import JudgeResult from "./JudgeResult";
@@ -75,15 +76,24 @@ function SubmitSheet({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 文章が空・長すぎるまま「送る」を押した後だけ、見出しの隣に理由を出す
+  const [showTextError, setShowTextError] = useState(false);
   const preview = usePreviewUrl(evidence === "photo" ? file : null);
   const textLength = [...text.trim()].length;
-  const canSubmit =
-    !busy &&
-    (evidence === "photo"
-      ? file !== null
-      : textLength >= 1 && textLength <= TEXT_MAX);
+  const textError =
+    textLength === 0
+      ? "入力してください"
+      : textLength > TEXT_MAX
+        ? `${TEXT_MAX}文字以内にしてください`
+        : undefined;
+  // 写真は撮ってからこの画面を開くので、ふつうは必ずある
+  const canSubmit = !busy && (evidence === "photo" ? file !== null : true);
 
   const handleSubmit = async () => {
+    if (evidence === "text" && textError) {
+      setShowTextError(true);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -130,11 +140,14 @@ function SubmitSheet({
         </div>
       ) : (
         <>
+          <FieldLabel htmlFor={`judge-text-${habit.id}`} error={showTextError ? textError : undefined}>
+            やったこと
+          </FieldLabel>
           <textarea
+            id={`judge-text-${habit.id}`}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            aria-label="やったことの説明"
-            placeholder="やったことを一行で"
+            placeholder="例: 床の物を棚に戻した"
             rows={3}
             className="mb-1 field"
           />

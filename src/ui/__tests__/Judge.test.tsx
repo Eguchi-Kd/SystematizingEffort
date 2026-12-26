@@ -158,7 +158,7 @@ describe("HomePage と AI審判 (8.2, 8.4)", () => {
     const user = userEvent.setup();
     renderHome(true);
     await user.click(await screen.findByRole("button", { name: "AIに確認してもらう" }));
-    expect(screen.getByLabelText("やったことの説明")).toBeInTheDocument();
+    expect(screen.getByLabelText("やったこと")).toBeInTheDocument();
   });
 
   it("写真の習慣は大きな撮影ボタンを出し、撮ると写真を確かめて送る画面を開く", async () => {
@@ -244,11 +244,13 @@ describe("HabitEditPage の AI審判の設定 (8.1)", () => {
 
     await user.click(toggle);
     expect(screen.getByText(/良い例「床に物が落ちていない」、悪い例「部屋がきれい」/)).toBeInTheDocument();
-    // 条件と自分像がないと保存できない
-    expect(screen.getByRole("button", { name: "保存する" })).toBeDisabled();
-    await user.type(screen.getByLabelText("クリア条件"), "床に物が落ちていない");
-    await user.type(screen.getByLabelText("なりたい自分"), "部屋をすぐ使える状態に保てる人");
-    expect(screen.getByRole("button", { name: "保存する" })).toBeEnabled();
+    // 条件と自分像がないまま保存を押すと、見出しの隣に理由が出て、保存しない
+    await user.click(screen.getByRole("button", { name: "保存する" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["入力してください", "入力してください"]);
+    expect((await db.habits.get("h1"))?.judge).toBeUndefined();
+    await user.type(screen.getByLabelText(/^クリア条件/), "床に物が落ちていない");
+    await user.type(screen.getByLabelText(/^なりたい自分/), "部屋をすぐ使える状態に保てる人");
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
 
     const temp = screen.getByLabelText("温度(0〜1.5)");
     await user.clear(temp);
@@ -333,9 +335,11 @@ describe("HabitNewPage の AI審判の設定", () => {
     const user = userEvent.setup();
     await fillToConfirm(user);
     await user.click(screen.getByRole("switch", { name: "AIに確認してもらう" }));
-    expect(screen.getByRole("button", { name: "この内容で始める" })).toBeDisabled();
-    await user.type(screen.getByLabelText("クリア条件"), " 机の上に空き缶がない ");
-    await user.type(screen.getByLabelText("なりたい自分"), "片付いた机で作業できる人");
+    await user.click(screen.getByRole("button", { name: "この内容で始める" }));
+    expect(await db.habits.count()).toBe(0);
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    await user.type(screen.getByLabelText(/^クリア条件/), " 机の上に空き缶がない ");
+    await user.type(screen.getByLabelText(/^なりたい自分/), "片付いた机で作業できる人");
     await user.click(screen.getByRole("button", { name: "この内容で始める" }));
     await waitFor(async () => expect(await db.habits.count()).toBe(1));
     expect((await db.habits.toArray())[0]?.judge).toEqual({

@@ -2,31 +2,34 @@
 // 「起きたら」のような書き方だと説明文が「毎日の起きたらに、」になるため、文にはまる形だけを作る
 import { useId } from "react";
 import { CUE_SUFFIXES, type CueSuffix } from "../../domain/cue";
+import { HABIT_EXAMPLES } from "../../domain/formatIntention";
+import FieldLabel from "./FieldLabel";
 
 export default function CueField({
   base,
   suffix,
   onChange,
-  hint,
+  error,
 }: {
   base: string;
   suffix: CueSuffix;
   onChange: (base: string, suffix: CueSuffix) => void;
-  hint?: string;
+  /** 直してほしいこと。見出しの隣に赤い字で出す */
+  error?: string;
 }) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-label">
+      <FieldLabel htmlFor={id} error={error}>
         きっかけ
-      </label>
+      </FieldLabel>
       <div className="flex items-center gap-2">
         <input
           id={id}
           className="field min-w-0 flex-1"
           value={base}
           onChange={(e) => onChange(e.target.value, suffix)}
-          placeholder="例: 夕食"
+          placeholder={`例: ${HABIT_EXAMPLES.cueBase}`}
           maxLength={40}
         />
         <select
@@ -47,7 +50,6 @@ export default function CueField({
           に
         </span>
       </div>
-      {hint && <p className="mt-1 text-caption text-text-2">{hint}</p>}
     </div>
   );
 }

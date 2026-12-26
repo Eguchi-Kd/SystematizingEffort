@@ -2,16 +2,17 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toLocalDate } from "../../domain/dates";
-import { formatIntention } from "../../domain/formatIntention";
+import { formatIntention, HABIT_EXAMPLES as EX } from "../../domain/formatIntention";
 import { smallStartSuggestion } from "../../domain/guards";
 import type { Habit, JudgeConfig } from "../../domain/types";
 import { joinCue } from "../../domain/cue";
-import { emptyHabitForm, newHabitBlockers, type HabitFormData } from "../../domain/habitForm";
+import { emptyHabitForm, hasErrors, newHabitErrors, type HabitFormData } from "../../domain/habitForm";
 import { saveHabit } from "../../db/repo";
 import { db } from "../../db/db";
 import Mascot from "../art/Mascot";
 import Button from "../components/Button";
 import LessonShell from "../components/LessonShell";
+import FieldLabel from "../components/FieldLabel";
 import TextField from "../components/TextField";
 import JudgeSettings from "../components/JudgeSettings";
 import { judgeConfigForSave } from "../../judge/config";
@@ -29,6 +30,8 @@ export default function HabitNewPage() {
   const [smallStartApplied, setSmallStartApplied] = useState(false);
   // AI審判の設定。手順を増やさないよう、確認の手順で設定する(初期値はオフ)
   const [judge, setJudge] = useState<JudgeConfig | undefined>(undefined);
+  // 未入力のまま「次へ」を押した後だけ、項目の見出しの隣に理由を出す。手順が変わったら隠す
+  const [showErrors, setShowErrors] = useState(false);
 
   const set = <K extends keyof HabitFormData>(key: K, value: HabitFormData[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -45,8 +48,21 @@ export default function HabitNewPage() {
   const minAmt = Number(form.minAmount) || 0;
   const suggestion = smallStartSuggestion(amt, minAmt, persona);
 
-  // 次へ進めない理由。下に固定のボタンの上に出す
-  const blockers = newHabitBlockers(step, form, persona, judge);
+  // 次へ進めない理由(項目ごと)。直すとその場で消える
+  const allErrors = newHabitErrors(step, form, persona, judge);
+  const errors = showErrors ? allErrors : {};
+  const goTo = (next: number) => {
+    setShowErrors(false);
+    setStep(next);
+  };
+  const handlePrimary = () => {
+    if (hasErrors(allErrors)) {
+      setShowErrors(true);
+      return;
+    }
+    if (step < 4) goTo(step + 1);
+    else void handleSave();
+  };
   const cue = joinCue(form.cueBase, form.cueSuffix);
   const draft = {
     replacesText: form.kind === "replace" ? form.replacesText : undefined,
@@ -111,22 +127,9 @@ export default function HabitNewPage() {
       title={TITLES[step - 1]}
       dirty={dirty}
       onClose={() => navigate(-1)}
-      onBack={step > 1 ? () => setStep(step - 1) : undefined}
+      onBack={step > 1 ? () => goTo(step - 1) : undefined}
       primaryLabel={step < 4 ? "次へ" : "この内容で始める"}
-      primaryDisabled={blockers.length > 0}
-      footer={
-        blockers.length > 0 ? (
-          <div role="status" className="text-caption text-text-2" data-testid="blockers">
-            <p>{step < 4 ? "次へ進むには:" : "始めるには:"}</p>
-            <ul className="list-disc pl-5">
-              {blockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          </div>
-        ) : undefined
-      }
-      onPrimary={step < 4 ? () => setStep(step + 1) : handleSave}
+      onPrimary={handlePrimary}
       lead={
         step === 1 ? (
           <Mascot pose="wave" says="1画面に1つずつ決めていきます" size={72} />
@@ -166,9 +169,9 @@ export default function HabitNewPage() {
                 label="やめたいこと"
                 value={form.replacesText}
                 onChange={(e) => set("replacesText", e.target.value)}
-                placeholder="例: 寝る前のスマホ"
+                placeholder={`例: ${EX.replacesText}`}
                 suffix="の代わりに"
-                hint="「〜すること」ではなく、名詞で書きます(例: 夜ふかし、間食)"
+                error={errors.replacesText}
               />
               {form.replacesText.trim() && (
                 <p className="mt-2 text-label text-text-2">代わりに何をしますか? 次で決めます</p>
@@ -184,10 +187,10 @@ export default function HabitNewPage() {
             label="何を"
             value={form.name}
             onChange={(e) => set("name", e.target.value)}
-            placeholder="例: ランニング"
+            placeholder={`例: ${EX.name}`}
             maxLength={40}
             suffix="を"
-            hint="名詞で書きます(例: ランニング、読書、英単語)"
+            error={errors.name}
           />
           <div className="flex gap-3">
             <TextField
@@ -196,16 +199,18 @@ export default function HabitNewPage() {
               type="number"
               value={form.amount}
               onChange={(e) => set("amount", e.target.value)}
-              placeholder="例: 10"
+              placeholder={`例: ${EX.amount}`}
               min="1"
+              error={errors.amount}
             />
             <TextField
               className="flex-1"
               label="単位"
               value={form.unit}
               onChange={(e) => set("unit", e.target.value)}
-              placeholder="例: 分"
+              placeholder={`例: ${EX.unit}`}
               maxLength={10}
+              error={errors.unit}
             />
           </div>
           <TextField
@@ -216,7 +221,7 @@ export default function HabitNewPage() {
             placeholder="例: 3"
             min="1"
             suffix={form.unit.trim() || undefined}
-            hint="気分が乗らない日でもできる量"
+            error={errors.minAmount}
           />
           {suggestion !== null && !smallStartApplied && (
             <div className="card border-primary bg-primary-tint p-4">
@@ -242,15 +247,17 @@ export default function HabitNewPage() {
             onChange={(e) => set("purpose", e.target.value)}
             placeholder="例: 健康維持のため"
             maxLength={200}
+            error={errors.purpose}
           />
-          <IntentionPreview draft={draft} />
         </div>
       )}
 
       {step === 3 && (
         <div className="space-y-4">
           <div>
-            <p className="mb-2 text-label">曜日</p>
+            <FieldLabel as="p" error={errors.days}>
+              曜日
+            </FieldLabel>
             <div className="flex gap-1">
               {DAY_LABELS.map((label, i) => (
                 <button
@@ -275,34 +282,36 @@ export default function HabitNewPage() {
             type="time"
             value={form.time}
             onChange={(e) => set("time", e.target.value)}
+            error={errors.time}
           />
           <CueField
             base={form.cueBase}
             suffix={form.cueSuffix}
             onChange={(base, suffix) => setForm((prev) => ({ ...prev, cueBase: base, cueSuffix: suffix }))}
-            hint="時刻ときっかけの少なくとも一方を入れます。きっかけは名詞で書きます(例: 夕食、歯みがき、帰宅)"
+            error={errors.cue}
           />
           <TextField
             label="場所"
             value={form.place}
             onChange={(e) => set("place", e.target.value)}
-            placeholder="例: 近所の公園"
+            placeholder={`例: ${EX.place}`}
             maxLength={40}
             suffix="で"
+            error={errors.place}
           />
           <TextField
             label="どんなふうに（任意）"
             value={form.how}
             onChange={(e) => set("how", e.target.value)}
-            placeholder="例: 音楽を聴きながら"
+            placeholder={`例: ${EX.how}`}
             maxLength={80}
-            hint="「〜ながら」「〜を使って」の形で書きます(例: タイマーを使って、ゆっくり)"
           />
           <TextField
             label={`環境設計メモ${persona === "regret" ? "" : "（任意）"}`}
             value={form.commitmentNote}
             onChange={(e) => set("commitmentNote", e.target.value)}
             placeholder="例: スマホを別室に置く"
+            error={errors.commitmentNote}
           />
           {persona === "notfun" && (
             <TextField
@@ -321,7 +330,7 @@ export default function HabitNewPage() {
           <p className="card p-4 text-h2" data-testid="intention">
             {formatIntention(buildHabit())}
           </p>
-          <JudgeSettings value={judge} onChange={setJudge} />
+          <JudgeSettings value={judge} onChange={setJudge} errors={errors} />
         </div>
       )}
     </LessonShell>

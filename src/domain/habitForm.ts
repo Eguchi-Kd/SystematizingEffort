@@ -1,4 +1,4 @@
-// 習慣の作成画面の入力と、次へ進めない理由(HabitNewPage)
+// 習慣の作成・編集画面の入力と、項目ごとの「直してほしいこと」(HabitNewPage / HabitEditPage)
 import type { CueSuffix } from "./cue";
 import type { HabitKind, JudgeConfig, Persona } from "./types";
 
@@ -39,53 +39,95 @@ export const emptyHabitForm: HabitFormData = {
   funNote: "",
 };
 
+export type HabitField =
+  | "replacesText"
+  | "name"
+  | "unit"
+  | "amount"
+  | "minAmount"
+  | "purpose"
+  | "days"
+  | "time"
+  | "cue"
+  | "place"
+  | "commitmentNote"
+  | "criterion"
+  | "selfImage";
+
+/** 項目ごとの理由。項目の見出しの隣に赤い字で出す。空なら進める */
+export type HabitFormErrors = Partial<Record<HabitField, string>>;
+
 const len = (s: string) => [...s.trim()].length;
+const REQUIRED = "入力してください";
+const within = (n: number) => `${n}文字以内にしてください`;
+
+function textError(value: string, max?: number): string | undefined {
+  const n = len(value);
+  if (n === 0) return REQUIRED;
+  if (max !== undefined && n > max) return within(max);
+  return undefined;
+}
 
 /**
- * その手順で次へ進めない理由。空なら進める。
- * 入力欄の maxLength で防いでいる長さも、念のため理由に含める
+ * その手順で次へ進めない理由を、項目ごとに返す。
+ * 入力欄の maxLength で防いでいる長さも、念のため確かめる
  */
-export function newHabitBlockers(
+export function newHabitErrors(
   step: number,
   form: HabitFormData,
   persona?: Persona,
   judge?: JudgeConfig,
-): string[] {
-  const r: string[] = [];
+): HabitFormErrors {
+  const e: HabitFormErrors = {};
+  const put = (field: HabitField, message: string | undefined) => {
+    if (message) e[field] = message;
+  };
   switch (step) {
     case 1:
-      if (form.kind === "replace" && len(form.replacesText) === 0) r.push("やめたいことを入れてください");
+      if (form.kind === "replace") put("replacesText", textError(form.replacesText));
       break;
     case 2: {
       const amt = Number(form.amount) || 0;
       const minAmt = Number(form.minAmount) || 0;
-      if (len(form.name) === 0) r.push("何をするかを入れてください");
-      else if (len(form.name) > 40) r.push("何をするかは40文字以内にしてください");
-      if (len(form.unit) === 0) r.push("単位を入れてください");
-      else if (len(form.unit) > 10) r.push("単位は10文字以内にしてください");
-      if (amt <= 0) r.push("1回の量を1以上にしてください");
-      if (minAmt < 1) r.push("絶対にできる量を1以上にしてください");
-      else if (amt > 0 && minAmt > amt) r.push("絶対にできる量は、1回の量以下にしてください");
-      if (persona === "meaning" && len(form.purpose) === 0) r.push("目的を入れてください");
+      put("name", textError(form.name, 40));
+      put("unit", textError(form.unit, 10));
+      if (amt <= 0) put("amount", "1以上にしてください");
+      if (minAmt < 1) put("minAmount", "1以上にしてください");
+      else if (amt > 0 && minAmt > amt) put("minAmount", "1回の量以下にしてください");
+      if (persona === "meaning") put("purpose", textError(form.purpose));
       break;
     }
     case 3:
-      if (form.days.length === 0) r.push("曜日を1つ以上選んでください");
-      if (len(form.time) === 0 && len(form.cueBase) === 0) r.push("時刻かきっかけのどちらかを入れてください");
-      if (len(form.place) === 0) r.push("場所を入れてください");
-      else if (len(form.place) > 40) r.push("場所は40文字以内にしてください");
-      if (persona === "regret" && len(form.commitmentNote) === 0) r.push("環境設計メモを入れてください");
+      if (form.days.length === 0) put("days", "1つ以上選んでください");
+      if (len(form.time) === 0 && len(form.cueBase) === 0) {
+        put("time", "時刻かきっかけを入力してください");
+        put("cue", "時刻かきっかけを入力してください");
+      }
+      put("place", textError(form.place, 40));
+      if (persona === "regret") put("commitmentNote", textError(form.commitmentNote));
       break;
     case 4:
       if (judge?.enabled) {
-        const c = len(judge.criterion);
-        const s = len(judge.selfImage);
-        if (c === 0) r.push("AIの確認のクリア条件を入れてください");
-        else if (c > 200) r.push("AIの確認のクリア条件は200文字以内にしてください");
-        if (s === 0) r.push("AIの確認のなりたい自分を入れてください");
-        else if (s > 100) r.push("AIの確認のなりたい自分は100文字以内にしてください");
+        put("criterion", textError(judge.criterion, 200));
+        put("selfImage", textError(judge.selfImage, 100));
       }
       break;
   }
-  return r;
+  return e;
+}
+
+/** 編集画面用。全部の手順をまとめて確かめる */
+export function habitFormErrors(
+  form: HabitFormData,
+  persona?: Persona,
+  judge?: JudgeConfig,
+): HabitFormErrors {
+  return [1, 2, 3, 4].reduce<HabitFormErrors>(
+    (acc, step) => ({ ...acc, ...newHabitErrors(step, form, persona, judge) }),
+    {},
+  );
+}
+
+export function hasErrors(errors: HabitFormErrors): boolean {
+  return Object.keys(errors).length > 0;
 }

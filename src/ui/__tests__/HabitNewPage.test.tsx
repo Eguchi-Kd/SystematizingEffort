@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -20,22 +20,36 @@ afterEach(async () => {
 });
 
 describe("HabitNewPage", () => {
-  it("次へ進めない時は、理由を出す。直すと理由が消えて進める", async () => {
+  it("未入力のまま「次へ」を押した時から、項目の見出しの隣に赤い字で理由を出す。直すと消えて進める", async () => {
     const user = userEvent.setup();
     renderNew();
     await user.click(screen.getByRole("button", { name: "次へ" }));
-    const blockers = screen.getByTestId("blockers");
-    expect(blockers).toHaveTextContent("何をするかを入れてください");
-    expect(blockers).toHaveTextContent("1回の量を1以上にしてください");
-    expect(screen.getByRole("button", { name: "次へ" })).toBeDisabled();
+    // 押す前は出さない
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    const nameLabel = screen.getByText("何を").closest("label")!;
+    expect(nameLabel).toHaveTextContent("何を入力してください");
+    expect(within(nameLabel).getByRole("alert").className).toContain("text-danger");
+    expect(screen.getByText("1回の量").closest("label")).toHaveTextContent("1以上にしてください");
+    expect(screen.getByText("何を、どれだけやりますか?")).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText("例: ランニング"), "読書");
-    expect(screen.getByTestId("blockers")).not.toHaveTextContent("何をするかを入れてください");
+    expect(screen.getByText("何を").closest("label")).not.toHaveTextContent("入力してください");
     await user.type(screen.getByPlaceholderText("例: 分"), "ページ");
     await user.type(screen.getByPlaceholderText("例: 10"), "10");
     await user.type(screen.getByPlaceholderText("例: 3"), "1");
-    expect(screen.queryByTestId("blockers")).toBeNull();
-    expect(screen.getByRole("button", { name: "次へ" })).toBeEnabled();
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    expect(screen.getByText("いつ、どこでやりますか?")).toBeInTheDocument();
+    // 次の手順では、押すまで理由を出さない
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("「何を、どれだけやりますか?」では、文を出さない", async () => {
+    const user = userEvent.setup();
+    renderNew();
+    await user.click(screen.getByRole("button", { name: "次へ" }));
+    expect(screen.queryByTestId("intention-preview")).toBeNull();
   });
 
   it("絶対にできる量が空のうちは「まず0から」を出さない", async () => {
@@ -46,7 +60,7 @@ describe("HabitNewPage", () => {
     expect(screen.queryByText(/から始めませんか/)).toBeNull();
   });
 
-  it("入力した内容が、文としてその場で見える。きっかけは「名詞＋の後/の前」でつなぐ", async () => {
+  it("手順3では、入力した内容が文としてその場で見える。まだの所は例で埋め、任意のやり方は入れるまで出さない", async () => {
     const user = userEvent.setup();
     renderNew();
     await user.click(screen.getByRole("button", { name: "次へ" }));
@@ -54,16 +68,19 @@ describe("HabitNewPage", () => {
     await user.type(screen.getByPlaceholderText("例: 10"), "10");
     await user.type(screen.getByPlaceholderText("例: 分"), "ページ");
     await user.type(screen.getByPlaceholderText("例: 3"), "1");
-    expect(screen.getByTestId("intention-preview")).toHaveTextContent("…の…に、…で、読書を10ページ");
-
     await user.click(screen.getByRole("button", { name: "次へ" }));
+
+    const preview = screen.getByTestId("intention-preview");
+    expect(preview).toHaveTextContent("毎日の夕食の後に近所の公園で、読書を10ページ");
+    expect(screen.queryByText("できあがる文")).toBeNull();
+
     await user.click(screen.getByRole("button", { name: "月曜日" }));
     await user.type(screen.getByPlaceholderText("例: 夕食"), "歯みがき");
     await user.selectOptions(screen.getByLabelText("きっかけの前か後か"), "の前");
     await user.type(screen.getByPlaceholderText("例: 近所の公園"), "寝室");
     await user.type(screen.getByPlaceholderText("例: 音楽を聴きながら"), "タイマーを使って");
     expect(screen.getByTestId("intention-preview")).toHaveTextContent(
-      "月曜の歯みがきの前に、寝室で、タイマーを使って、読書を10ページ",
+      "月曜の歯みがきの前に寝室で、タイマーを使って読書を10ページ",
     );
 
     await user.click(screen.getByRole("button", { name: "次へ" }));

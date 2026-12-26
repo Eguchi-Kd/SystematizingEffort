@@ -26,6 +26,7 @@ import Button from "../components/Button";
 import BottomSheet from "../components/BottomSheet";
 import JudgePanel from "../components/JudgePanel";
 import { JUDGE_ONLY_PAST_NOTE } from "../../judge/messages";
+import FieldLabel from "../components/FieldLabel";
 import PathNode from "../components/PathNode";
 import { useRecorded } from "../feedback/useRecorded";
 
@@ -118,6 +119,8 @@ function HabitNode({
   const recorded = useRecorded();
   const [amountSheetOpen, setAmountSheetOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState("");
+  // 量が1未満のまま「記録する」を押した後だけ、見出しの隣に理由を出す
+  const [amountError, setAmountError] = useState<string | undefined>(undefined);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
 
@@ -153,11 +156,14 @@ function HabitNode({
 
   const handleCustomRecord = useCallback(async () => {
     const amt = Number(customAmount);
-    if (amt > 0) {
-      await recordDone(habit.id, today, amt, db);
-      setAmountSheetOpen(false);
-      recorded();
+    if (!(amt > 0)) {
+      setAmountError("1以上にしてください");
+      return;
     }
+    setAmountError(undefined);
+    await recordDone(habit.id, today, amt, db);
+    setAmountSheetOpen(false);
+    recorded();
   }, [habit.id, today, customAmount, recorded]);
 
   const handleAddMore = useCallback(() => {
@@ -244,11 +250,18 @@ function HabitNode({
         onClose={() => setAmountSheetOpen(false)}
         title="量を入力"
       >
+        <FieldLabel htmlFor={`amount-${habit.id}`} error={amountError}>
+          量
+        </FieldLabel>
         <div className="flex items-center gap-3">
           <input
+            id={`amount-${habit.id}`}
             type="number"
             value={customAmount}
-            onChange={(e) => setCustomAmount(e.target.value)}
+            onChange={(e) => {
+              setCustomAmount(e.target.value);
+              if (Number(e.target.value) > 0) setAmountError(undefined);
+            }}
             min="1"
             className="field flex-1"
             autoFocus
@@ -260,7 +273,6 @@ function HabitNode({
           block
           className="mt-3"
           onClick={handleCustomRecord}
-          disabled={Number(customAmount) <= 0}
         >
           記録する
         </Button>

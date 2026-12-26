@@ -38,6 +38,24 @@ afterEach(async () => {
 });
 
 describe("HabitEditPage", () => {
+  it("足りないまま保存を押すと、その項目の見出しの隣に赤い字で理由を出し、保存しない", async () => {
+    await db.habits.add(habit);
+    const user = userEvent.setup();
+    renderEdit();
+    const place = await screen.findByPlaceholderText("例: 近所の公園");
+    await user.clear(place);
+    // 押す前は出さない
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "保存する" }));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("入力してください");
+    expect(alert.className).toContain("text-danger");
+    expect(alert.closest("label")).toHaveTextContent(/^場所/);
+    expect((await db.habits.get("h1"))?.place).toBe("寝室");
+    await user.type(place, "居間");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("削除は確認してから行い、記録も消えて一覧に戻る", async () => {
     await db.habits.add(habit);
     await db.logs.add({ id: "l1", habitId: "h1", date: "2026-10-05", done: true, amount: 10, reasonTagIds: [], recordedAt: "2026-10-05T12:00:00+09:00" });
@@ -59,7 +77,7 @@ describe("HabitEditPage", () => {
   it("以前の版で自由に書いたきっかけは、そのまま残る", async () => {
     await db.habits.add(habit);
     renderEdit();
-    expect(await screen.findByTestId("intention-preview")).toHaveTextContent("月曜の起きたらに、寝室で、読書を10ページ");
+    expect(await screen.findByTestId("intention-preview")).toHaveTextContent("月曜の起きたらに寝室で、読書を10ページ");
     expect(screen.getByPlaceholderText("例: 夕食")).toHaveValue("起きたら");
   });
 
