@@ -235,6 +235,68 @@ describe("submit (8.2)", () => {
     expect(canResend(j.id)).toBe(false);
   });
 
+  it("送れなかった写真は、習慣ごとに最新の1枚だけメモリに残す。古い方は再提出を促す", async () => {
+    const photoHabit = { ...habit, judge: { ...config, evidence: "photo" as const } };
+    const image = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const first = await submit(photoHabit, { kind: "photo", image: image() }, { db, fetchFn: unreachable });
+    expect(canResend(first.id)).toBe(true);
+
+    const second = await submit(photoHabit, { kind: "photo", image: image() }, { db, fetchFn: unreachable });
+    expect(canResend(second.id)).toBe(true);
+    expect(canResend(first.id)).toBe(false);
+    // 古い方は再送できないので、確認中のまま残さず、もう一度の提出を促す
+    expect(await db.judgements.get(first.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+    expect(await db.judgements.get(second.id)).toMatchObject({ status: "sending", errorCode: "send_failed" });
+  });
+
+  it("文章も、送れなかったものは習慣ごとに最新の1つだけ残す", async () => {
+    const first = await submit(habit, { kind: "text", text: "1回目" }, { db, fetchFn: unreachable });
+    const second = await submit(habit, { kind: "text", text: "2回目" }, { db, fetchFn: unreachable });
+    expect(canResend(first.id)).toBe(false);
+    expect(canResend(second.id)).toBe(true);
+    expect(await db.judgements.get(first.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+  });
+
+  it("写真と文章は区別せず、同じ習慣なら新しい方だけ残す", async () => {
+    const image = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const photo = await submit({ ...habit, judge: { ...config, evidence: "photo" } }, { kind: "photo", image }, { db, fetchFn: unreachable });
+    const text = await submit(habit, { kind: "text", text: "片付けた" }, { db, fetchFn: unreachable });
+    expect([canResend(photo.id), canResend(text.id)]).toEqual([false, true]);
+  });
+
+  it.each<["photo" | "text"]>([["photo"], ["text"]])(
+    "新しい提出が PC に届いたら、同じ習慣の前に送れなかったもの(%s)も手放す",
+    async (kind) => {
+      const evidence = () =>
+        kind === "photo"
+          ? { kind: "photo" as const, image: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }) }
+          : { kind: "text" as const, text: "片付けた" };
+      const h = { ...habit, judge: { ...config, evidence: kind } };
+      const old = await submit(h, evidence(), { db, fetchFn: unreachable });
+      const f = fakeFetch(() => json(202, { id: "x", status: "queued" }));
+      const fresh = await submit(h, evidence(), { db, fetchFn: f.fn });
+      expect(canResend(old.id)).toBe(false);
+      expect(await db.judgements.get(old.id)).toMatchObject({ status: "error", errorCode: "upload_lost" });
+      expect(await db.judgements.get(fresh.id)).toMatchObject({ status: "queued" });
+    },
+  );
+
+  it("PC に断られた提出では、前に送れなかったものを手放さない(送り直せる方を残す)", async () => {
+    const old = await submit(habit, { kind: "text", text: "片付けた" }, { db, fetchFn: unreachable });
+    const f = fakeFetch(() => json(400, { error: "invalid_input" }));
+    await submit(habit, { kind: "text", text: "x" }, { db, fetchFn: f.fn });
+    expect(canResend(old.id)).toBe(true);
+  });
+
+  it("別の習慣の送れなかったものは消さない", async () => {
+    await db.habits.add({ ...habit, id: "h2" });
+    const other = await submit({ ...habit, id: "h2" }, { kind: "text", text: "a" }, { db, fetchFn: unreachable });
+    const mine = await submit(habit, { kind: "text", text: "b" }, { db, fetchFn: unreachable });
+    const f = fakeFetch(() => json(202, { id: "x", status: "queued" }));
+    await submit(habit, { kind: "text", text: "c" }, { db, fetchFn: f.fn });
+    expect([canResend(other.id), canResend(mine.id)]).toEqual([true, false]);
+  });
+
   it("bridge が断ったら error と code を残す", async () => {
     const f = fakeFetch(() => json(400, { error: "image_unreadable" }));
     const j = await submit(
